@@ -186,6 +186,7 @@ export default function App() {
         {activeRoute === 'pigs' && (
           <PigsCatalogView
             pigs={farmData.pigs}
+            whatsappNumber={farmData.siteConfig.whatsappNumber}
             selectedPig={selectedPig}
             onSelectPig={setSelectedPig}
             onInquiryCreated={() => {
@@ -267,6 +268,7 @@ export default function App() {
         onClose={() => setCartOpen(false)}
         cart={cart}
         feeds={farmData.feeds}
+        siteConfig={farmData.siteConfig}
         deliveryZones={deliveryZones}
         onUpdateQty={handleUpdateCartQty}
         onRemoveItem={handleRemoveCartItem}

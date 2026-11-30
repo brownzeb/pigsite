@@ -1278,9 +1278,10 @@ export function AdminDashboardView({
                     }
                     className="w-full px-3 py-2 text-sm border border-[#E4E0D8] rounded-lg"
                   />
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <input
                       type="text"
+                      placeholder="Farm Location"
                       value={siteDraft.locationLabel}
                       onChange={(e) =>
                         setSiteDraft({ ...siteDraft, locationLabel: e.target.value })
@@ -1289,9 +1290,69 @@ export function AdminDashboardView({
                     />
                     <input
                       type="text"
+                      placeholder="Phone Number"
                       value={siteDraft.phoneNumber}
                       onChange={(e) =>
                         setSiteDraft({ ...siteDraft, phoneNumber: e.target.value })
+                      }
+                      className="px-3 py-2 text-sm font-mono border border-[#E4E0D8] rounded-lg"
+                    />
+                    <input
+                      type="text"
+                      placeholder="WhatsApp Checkout Number"
+                      value={siteDraft.whatsappNumber}
+                      onChange={(e) =>
+                        setSiteDraft({ ...siteDraft, whatsappNumber: e.target.value })
+                      }
+                      className="px-3 py-2 text-sm font-mono border border-[#E4E0D8] rounded-lg"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <input
+                      type="text"
+                      placeholder="Bank Name"
+                      value={siteDraft.bankDetails?.bankName || ''}
+                      onChange={(e) =>
+                        setSiteDraft({
+                          ...siteDraft,
+                          bankDetails: {
+                            bankName: e.target.value,
+                            accountName: siteDraft.bankDetails?.accountName || 'OgunGreen Farms',
+                            accountNumber: siteDraft.bankDetails?.accountNumber || '',
+                          },
+                        })
+                      }
+                      className="px-3 py-2 text-sm border border-[#E4E0D8] rounded-lg"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Account Name"
+                      value={siteDraft.bankDetails?.accountName || ''}
+                      onChange={(e) =>
+                        setSiteDraft({
+                          ...siteDraft,
+                          bankDetails: {
+                            bankName: siteDraft.bankDetails?.bankName || '',
+                            accountName: e.target.value,
+                            accountNumber: siteDraft.bankDetails?.accountNumber || '',
+                          },
+                        })
+                      }
+                      className="px-3 py-2 text-sm border border-[#E4E0D8] rounded-lg"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Account Number"
+                      value={siteDraft.bankDetails?.accountNumber || ''}
+                      onChange={(e) =>
+                        setSiteDraft({
+                          ...siteDraft,
+                          bankDetails: {
+                            bankName: siteDraft.bankDetails?.bankName || '',
+                            accountName: siteDraft.bankDetails?.accountName || 'OgunGreen Farms',
+                            accountNumber: e.target.value,
+                          },
+                        })
                       }
                       className="px-3 py-2 text-sm font-mono border border-[#E4E0D8] rounded-lg"
                     />
@@ -1341,6 +1402,25 @@ export function AdminDashboardView({
                               .join(', ')}{' '}
                             — {ord.deliveryZone}
                           </p>
+                          {(ord.transferReference || ord.receiptImageUrl) && (
+                            <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
+                              {ord.transferReference && (
+                                <span className="font-mono text-[#181A16]">
+                                  Ref: {ord.transferReference}
+                                </span>
+                              )}
+                              {ord.receiptImageUrl && (
+                                <a
+                                  href={ord.receiptImageUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-[#1B4D3E] font-semibold underline"
+                                >
+                                  View Payment Receipt
+                                </a>
+                              )}
+                            </div>
+                          )}
                         </div>
                         <div className="flex items-center gap-3 shrink-0">
                           <span className="font-mono tabular-nums font-semibold text-[#181A16]">

@@ -1,4 +1,4 @@
-import { CalendarCheck2, CheckCircle2, Search, X } from 'lucide-react';
+import { CalendarCheck2, CheckCircle2, MessageCircle, Search, X } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import type {
   LivestockInquiry,
@@ -11,6 +11,7 @@ import { FarmImage } from './FarmImage';
 
 interface PigsCatalogViewProps {
   pigs: PigListing[];
+  whatsappNumber: string;
   selectedPig: PigListing | null;
   onSelectPig: (pig: PigListing | null) => void;
   onInquiryCreated: (inquiry: LivestockInquiry) => void;
@@ -34,6 +35,7 @@ const BREED_FILTERS: ('All Breeds' | PigBreed)[] = [
 
 export function PigsCatalogView({
   pigs,
+  whatsappNumber,
   selectedPig,
   onSelectPig,
   onInquiryCreated,
@@ -353,10 +355,21 @@ export function PigsCatalogView({
                       <strong className="text-[#181A16]">{submittedInquiry.buyerPhone}</strong> to confirm your visit and liveweight weighing for{' '}
                       <strong className="text-[#181A16]">{submittedInquiry.requestedQuantity} head</strong>.
                     </p>
+                    <a
+                      href={`https://wa.me/${(whatsappNumber.replace(/\D/g, '').startsWith('234') ? whatsappNumber.replace(/\D/g, '') : '2349012443756')}?text=${encodeURIComponent(
+                        `Hello OgunGreen Farms, I submitted pig inquiry ${submittedInquiry.referenceCode} for ${submittedInquiry.requestedQuantity}x ${submittedInquiry.pigName} (${submittedInquiry.pigTagCode}). Name: ${submittedInquiry.buyerName}, Phone: ${submittedInquiry.buyerPhone}, Visit Date: ${submittedInquiry.preferredVisitDate}.`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-[#1B4D3E] text-white text-sm font-semibold hover:bg-[#153D31]"
+                    >
+                      <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                      <span>Message Farm on WhatsApp</span>
+                    </a>
                     <button
                       type="button"
                       onClick={() => onSelectPig(null)}
-                      className="w-full py-2.5 px-4 rounded-lg bg-[#1B4D3E] text-white text-sm font-semibold hover:bg-[#153D31] cursor-pointer"
+                      className="w-full py-2.5 px-4 rounded-lg border border-[#E4E0D8] bg-[#FAF9F6] text-[#181A16] text-sm font-medium hover:bg-[#ECE9E1] cursor-pointer"
                     >
                       Done
                     </button>

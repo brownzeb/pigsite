@@ -73,6 +73,11 @@ export interface SiteConfig {
   whatsappNumber: string;
   email: string;
   biosecurityNote: string;
+  bankDetails?: {
+    bankName: string;
+    accountName: string;
+    accountNumber: string;
+  };
   heroBanner: BannerMedia;
   secondaryBanner: BannerMedia;
   aboutSection: {
@@ -116,6 +121,8 @@ export interface FeedOrder {
   deliveryZone: string;
   deliveryAddress: string;
   paymentMethod: 'Pay on Delivery' | 'Bank Transfer' | 'Farm Pickup';
+  transferReference?: string;
+  receiptImageUrl?: string;
   items: FeedOrderItem[];
   deliveryFeeNaira: number;
   totalNaira: number;

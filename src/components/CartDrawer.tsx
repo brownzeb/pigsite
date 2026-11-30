@@ -1,7 +1,17 @@
-import { CheckCircle2, Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
-import type { CartItem, FeedOrder, FeedProduct } from '../types/farm';
-import { formatNaira } from '../utils/format';
+import {
+  CheckCircle2,
+  Loader2,
+  MessageCircle,
+  Minus,
+  Plus,
+  ShoppingBag,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import type { CartItem, FeedOrder, FeedProduct, SiteConfig } from '../types/farm';
+import { formatNaira, optimizeImageFile } from '../utils/format';
 import { FarmImage } from './FarmImage';
 
 interface DeliveryZoneOption {
@@ -14,10 +24,58 @@ interface CartDrawerProps {
   onClose: () => void;
   cart: CartItem[];
   feeds: FeedProduct[];
+  siteConfig: SiteConfig;
   deliveryZones: DeliveryZoneOption[];
   onUpdateQty: (feedId: string, delta: number) => void;
   onRemoveItem: (feedId: string) => void;
   onOrderSuccess: (order: FeedOrder) => void;
+}
+
+function buildWhatsAppDigits(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.startsWith('234')) return digits;
+  if (digits.startsWith('0')) return `234${digits.slice(1)}`;
+  return digits || '2349012443756';
+}
+
+function buildOrderWhatsAppUrl(order: FeedOrder, whatsappNumber: string): string {
+  const digits = buildWhatsAppDigits(whatsappNumber);
+  const itemLines = order.items
+    .map(
+      (i) =>
+        `- ${i.quantity}x ${i.name} (${i.bagWeightKg}kg): ${formatNaira(
+          i.unitPriceNaira * i.quantity
+        )}`
+    )
+    .join('\n');
+
+  const receiptLink =
+    order.receiptImageUrl && typeof window !== 'undefined'
+      ? `${window.location.origin}${order.receiptImageUrl}`
+      : '';
+
+  const lines = [
+    `Hello OgunGreen Farms, I have placed an order:`,
+    `Order No: ${order.orderNumber}`,
+    `Customer: ${order.customerName}`,
+    `Phone: ${order.customerPhone}`,
+    `Payment Method: ${order.paymentMethod}`,
+    ...(order.transferReference ? [`Transfer Ref: ${order.transferReference}`] : []),
+    ...(receiptLink ? [`Payment Receipt: ${receiptLink}`] : []),
+    `Zone: ${order.deliveryZone}`,
+    `Address: ${order.deliveryAddress}`,
+    ``,
+    `Items:`,
+    itemLines,
+    `Delivery Fee: ${formatNaira(order.deliveryFeeNaira)}`,
+    `Total Amount: ${formatNaira(order.totalNaira)}`,
+    ``,
+    order.paymentMethod === 'Bank Transfer'
+      ? `Please find my payment receipt attached/linked above for confirmation.`
+      : `Please confirm dispatch/pickup timing.`,
+  ];
+
+  return `https://wa.me/${digits}?text=${encodeURIComponent(lines.join('\n'))}`;
 }
 
 export function CartDrawer({
@@ -25,11 +83,13 @@ export function CartDrawer({
   onClose,
   cart,
   feeds,
+  siteConfig,
   deliveryZones,
   onUpdateQty,
   onRemoveItem,
   onOrderSuccess,
 }: CartDrawerProps) {
+  const receiptInputRef = useRef<HTMLInputElement>(null);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [deliveryZone, setDeliveryZone] = useState(
@@ -37,8 +97,11 @@ export function CartDrawer({
   );
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<
-    'Pay on Delivery' | 'Bank Transfer' | 'Farm Pickup'
+    'Pay on Delivery' | 'Farm Pickup' | 'Bank Transfer'
   >('Pay on Delivery');
+  const [transferReference, setTransferReference] = useState('');
+  const [receiptImageUrl, setReceiptImageUrl] = useState('');
+  const [receiptUploading, setReceiptUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [confirmedOrder, setConfirmedOrder] = useState<FeedOrder | null>(null);
@@ -57,13 +120,52 @@ export function CartDrawer({
     0
   );
   const selectedZone = deliveryZones.find((z) => z.zone === deliveryZone) || deliveryZones[0];
-  const deliveryFee = lineItems.length > 0 ? selectedZone?.feeNaira ?? 0 : 0;
+  const deliveryFee =
+    paymentMethod === 'Farm Pickup'
+      ? 0
+      : lineItems.length > 0
+        ? selectedZone?.feeNaira ?? 0
+        : 0;
   const total = subtotal + deliveryFee;
+
+  async function handleReceiptFileChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError('');
+    setReceiptUploading(true);
+    try {
+      const optimized = await optimizeImageFile(file, 1200, 0.82);
+      const res = await fetch('/api/orders/receipt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dataBase64: optimized.dataBase64 }),
+      });
+      const data = (await res.json()) as { url?: string; error?: string };
+      if (!res.ok || !data.url) {
+        setError(data.error || 'Could not upload payment receipt.');
+        return;
+      }
+      setReceiptImageUrl(data.url);
+    } catch {
+      setError('Failed to process payment receipt image.');
+    } finally {
+      setReceiptUploading(false);
+      if (receiptInputRef.current) receiptInputRef.current.value = '';
+    }
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError('');
     if (lineItems.length === 0) return;
+
+    if (paymentMethod === 'Bank Transfer' && !receiptImageUrl && !transferReference.trim()) {
+      setError('Please upload your bank transfer receipt photo or enter your transfer reference.');
+      return;
+    }
+
+    const effectiveZone =
+      paymentMethod === 'Farm Pickup' ? 'Farm Pickup (Abeokuta–Sagamu)' : deliveryZone;
 
     setSubmitting(true);
     try {
@@ -73,9 +175,14 @@ export function CartDrawer({
         body: JSON.stringify({
           customerName,
           customerPhone,
-          deliveryZone,
-          deliveryAddress,
+          deliveryZone: effectiveZone,
+          deliveryAddress:
+            paymentMethod === 'Farm Pickup'
+              ? siteConfig.locationLabel
+              : deliveryAddress,
           paymentMethod,
+          transferReference: paymentMethod === 'Bank Transfer' ? transferReference : '',
+          receiptImageUrl: paymentMethod === 'Bank Transfer' ? receiptImageUrl : '',
           items: lineItems.map((li) => ({
             feedId: li.feed.id,
             quantity: li.quantity,
@@ -92,12 +199,16 @@ export function CartDrawer({
       setCustomerName('');
       setCustomerPhone('');
       setDeliveryAddress('');
+      setTransferReference('');
+      setReceiptImageUrl('');
     } catch {
       setError('Network error submitting order. Please try again.');
     } finally {
       setSubmitting(false);
     }
   }
+
+  const whatsappDisplay = siteConfig.whatsappNumber || '+234 901 244 3756';
 
   return (
     <div
@@ -137,17 +248,16 @@ export function CartDrawer({
                     Order {confirmedOrder.orderNumber}
                   </p>
                   <h3 className="font-display text-lg font-semibold text-[#181A16]">
-                    Feed Order Confirmed
+                    Order Saved — Send to WhatsApp
                   </h3>
                 </div>
               </div>
               <p className="text-sm text-[#5C5E56] leading-relaxed">
-                Our Abeokuta–Sagamu dispatch desk will call{' '}
-                <span className="font-medium text-[#181A16]">
-                  {confirmedOrder.customerPhone}
-                </span>{' '}
-                to confirm loading and dispatch.
+                Send your order summary and payment receipt to our WhatsApp desk (
+                <span className="font-mono font-medium text-[#181A16]">{whatsappDisplay}</span>
+                ) for instant dispatch or pickup confirmation.
               </p>
+
               <div className="border-t border-[#E4E0D8] pt-4 space-y-2 text-sm">
                 {confirmedOrder.items.map((item) => (
                   <div key={item.feedId} className="flex justify-between gap-4">
@@ -166,19 +276,47 @@ export function CartDrawer({
                   </span>
                 </div>
                 <div className="flex justify-between font-semibold text-[#181A16] pt-1">
-                  <span>Total Payable ({confirmedOrder.paymentMethod})</span>
+                  <span>Total ({confirmedOrder.paymentMethod})</span>
                   <span className="font-mono tabular-nums">
                     {formatNaira(confirmedOrder.totalNaira)}
                   </span>
                 </div>
+                {confirmedOrder.transferReference && (
+                  <p className="text-xs text-[#5C5E56] pt-1">
+                    Transfer Ref: <span className="font-mono text-[#181A16]">{confirmedOrder.transferReference}</span>
+                  </p>
+                )}
               </div>
+
+              {confirmedOrder.receiptImageUrl && (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-medium text-[#5C5E56]">Attached Payment Receipt</p>
+                  <div className="h-32 rounded-lg overflow-hidden border border-[#E4E0D8]">
+                    <FarmImage
+                      src={confirmedOrder.receiptImageUrl}
+                      alt="Uploaded payment receipt"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <a
+                href={buildOrderWhatsAppUrl(confirmedOrder, whatsappDisplay)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-lg bg-[#1B4D3E] text-white text-sm font-semibold hover:bg-[#153D31] transition-colors"
+              >
+                <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                <span>Send Order &amp; Receipt on WhatsApp</span>
+              </a>
+
               <button
                 type="button"
                 onClick={() => {
                   setConfirmedOrder(null);
                   onClose();
                 }}
-                className="w-full py-2.5 px-4 rounded-lg bg-[#1B4D3E] text-white text-sm font-medium hover:bg-[#153D31] transition-colors cursor-pointer"
+                className="w-full py-2.5 px-4 rounded-lg border border-[#E4E0D8] bg-[#FAF9F6] text-[#181A16] text-sm font-medium hover:bg-[#ECE9E1] transition-colors cursor-pointer"
               >
                 Continue Browsing
               </button>
@@ -253,7 +391,7 @@ export function CartDrawer({
 
               <form onSubmit={handleSubmit} className="space-y-4 border-t border-[#E4E0D8] pt-5">
                 <h3 className="font-display text-base font-semibold text-[#181A16]">
-                  Dispatch &amp; Verification Details
+                  Checkout &amp; Payment Confirmation
                 </h3>
 
                 <div>
@@ -272,7 +410,7 @@ export function CartDrawer({
 
                 <div>
                   <label className="block text-xs font-medium text-[#5C5E56] mb-1">
-                    Nigerian Phone / WhatsApp Number
+                    Your Phone / WhatsApp Number
                   </label>
                   <input
                     type="tel"
@@ -286,47 +424,16 @@ export function CartDrawer({
 
                 <div>
                   <label className="block text-xs font-medium text-[#5C5E56] mb-1">
-                    Delivery / Pickup Zone
-                  </label>
-                  <select
-                    value={deliveryZone}
-                    onChange={(e) => setDeliveryZone(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#E4E0D8] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1B4D3E]"
-                  >
-                    {deliveryZones.map((z) => (
-                      <option key={z.zone} value={z.zone}>
-                        {z.zone} ({z.feeNaira === 0 ? 'Free' : formatNaira(z.feeNaira)})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-[#5C5E56] mb-1">
-                    Delivery Address or Farm Landmark
-                  </label>
-                  <input
-                    type="text"
-                    required={deliveryZone !== 'Farm Pickup (Abeokuta–Sagamu)'}
-                    value={deliveryAddress}
-                    onChange={(e) => setDeliveryAddress(e.target.value)}
-                    placeholder="Street, town, and nearest bus stop / junction"
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#E4E0D8] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1B4D3E]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-[#5C5E56] mb-1">
-                    Payment Method
+                    Payment Type
                   </label>
                   <div className="grid grid-cols-3 gap-2">
-                    {(['Pay on Delivery', 'Bank Transfer', 'Farm Pickup'] as const).map(
+                    {(['Pay on Delivery', 'Farm Pickup', 'Bank Transfer'] as const).map(
                       (method) => (
                         <button
                           key={method}
                           type="button"
                           onClick={() => setPaymentMethod(method)}
-                          className={`px-2.5 py-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                          className={`px-2 py-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                             paymentMethod === method
                               ? 'bg-[#1B4D3E] text-white border-[#1B4D3E]'
                               : 'bg-white text-[#181A16] border-[#E4E0D8] hover:bg-[#F3F1EC]'
@@ -339,13 +446,119 @@ export function CartDrawer({
                   </div>
                 </div>
 
+                {paymentMethod === 'Bank Transfer' && (
+                  <div className="bg-white border border-[#E4E0D8] rounded-xl p-4 space-y-3">
+                    <div className="space-y-1 text-xs">
+                      <p className="font-semibold text-[#181A16]">
+                        Bank Transfer &amp; Receipt Confirmation
+                      </p>
+                      <p className="text-[#5C5E56]">
+                        Bank: <span className="text-[#181A16] font-medium">{siteConfig.bankDetails?.bankName || 'Confirm on WhatsApp'}</span>
+                      </p>
+                      <p className="text-[#5C5E56]">
+                        Account Name: <span className="text-[#181A16] font-medium">{siteConfig.bankDetails?.accountName || siteConfig.farmName}</span>
+                      </p>
+                      <p className="text-[#5C5E56]">
+                        Account Number: <span className="font-mono text-[#181A16] font-medium">{siteConfig.bankDetails?.accountNumber || whatsappDisplay}</span>
+                      </p>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-[#5C5E56] mb-1">
+                        Transfer Reference / Sender Name
+                      </label>
+                      <input
+                        type="text"
+                        value={transferReference}
+                        onChange={(e) => setTransferReference(e.target.value)}
+                        placeholder="e.g. Session ID or sender account name"
+                        className="w-full px-3 py-2 text-xs bg-[#FAF9F6] border border-[#E4E0D8] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1B4D3E]"
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <input
+                        ref={receiptInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={handleReceiptFileChange}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        disabled={receiptUploading}
+                        onClick={() => receiptInputRef.current?.click()}
+                        className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-[#E4E0D8] bg-[#FAF9F6] text-xs font-semibold text-[#181A16] hover:bg-[#ECE9E1] disabled:opacity-60 cursor-pointer"
+                      >
+                        {receiptUploading ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1B4D3E]" />
+                        ) : (
+                          <Upload className="w-3.5 h-3.5 text-[#1B4D3E]" />
+                        )}
+                        <span>
+                          {receiptUploading
+                            ? 'Uploading Receipt...'
+                            : receiptImageUrl
+                              ? 'Receipt Uploaded · Replace File'
+                              : 'Upload Payment Receipt Screenshot'}
+                        </span>
+                      </button>
+
+                      {receiptImageUrl && (
+                        <div className="h-24 rounded-lg overflow-hidden border border-[#E4E0D8]">
+                          <FarmImage src={receiptImageUrl} alt="Payment receipt preview" />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {paymentMethod !== 'Farm Pickup' && (
+                  <>
+                    <div>
+                      <label className="block text-xs font-medium text-[#5C5E56] mb-1">
+                        Delivery Zone
+                      </label>
+                      <select
+                        value={deliveryZone}
+                        onChange={(e) => setDeliveryZone(e.target.value)}
+                        className="w-full px-3 py-2 text-sm bg-white border border-[#E4E0D8] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1B4D3E]"
+                      >
+                        {deliveryZones.map((z) => (
+                          <option key={z.zone} value={z.zone}>
+                            {z.zone} ({z.feeNaira === 0 ? 'Free' : formatNaira(z.feeNaira)})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-[#5C5E56] mb-1">
+                        Delivery Address or Farm Landmark
+                      </label>
+                      <input
+                        type="text"
+                        required={deliveryZone !== 'Farm Pickup (Abeokuta–Sagamu)'}
+                        value={deliveryAddress}
+                        onChange={(e) => setDeliveryAddress(e.target.value)}
+                        placeholder="Street, town, and nearest bus stop / junction"
+                        className="w-full px-3 py-2 text-sm bg-white border border-[#E4E0D8] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1B4D3E]"
+                      />
+                    </div>
+                  </>
+                )}
+
                 <div className="bg-white border border-[#E4E0D8] rounded-xl p-4 space-y-2 text-sm">
                   <div className="flex justify-between text-[#5C5E56]">
                     <span>Feed Subtotal</span>
                     <span className="font-mono tabular-nums">{formatNaira(subtotal)}</span>
                   </div>
                   <div className="flex justify-between text-[#5C5E56]">
-                    <span>Transport / Dispatch</span>
+                    <span>
+                      {paymentMethod === 'Farm Pickup'
+                        ? 'Farm Pickup (Abeokuta–Sagamu)'
+                        : 'Transport / Dispatch'}
+                    </span>
                     <span className="font-mono tabular-nums">{formatNaira(deliveryFee)}</span>
                   </div>
                   <div className="flex justify-between font-semibold text-[#181A16] pt-2 border-t border-[#E4E0D8]">
@@ -364,11 +577,16 @@ export function CartDrawer({
 
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || receiptUploading}
                   className="w-full py-3 px-4 rounded-lg bg-[#1B4D3E] text-white text-sm font-semibold hover:bg-[#153D31] disabled:opacity-60 transition-colors cursor-pointer"
                 >
-                  {submitting ? 'Confirming Order...' : `Place Feed Order · ${formatNaira(total)}`}
+                  {submitting
+                    ? 'Saving Order...'
+                    : `Confirm & Send to WhatsApp · ${formatNaira(total)}`}
                 </button>
+                <p className="text-[11px] text-center text-[#5C5E56]">
+                  Orders route to WhatsApp <span className="font-mono">{whatsappDisplay}</span> for confirmation.
+                </p>
               </form>
             </>
           )}

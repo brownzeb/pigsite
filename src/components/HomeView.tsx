@@ -33,7 +33,7 @@ export function HomeView({
           <div className="lg:col-span-6 flex flex-col justify-between bg-white border border-[#E4E0D8] rounded-2xl p-7 sm:p-10">
             <div className="space-y-5">
               <p className="text-xs font-medium tracking-wide text-[#5C5E56]">
-                {siteConfig.locationLabel}
+                15 Years in Business · Leading Pig Farm in Western Nigeria · {siteConfig.locationLabel}
               </p>
               <h1 className="font-display text-[clamp(2.1rem,3.6vw,3.3rem)] font-bold leading-[1.08] tracking-tight text-[#181A16] text-balance">
                 {siteConfig.heroBanner.title}
@@ -78,6 +78,12 @@ export function HomeView({
         {/* Full-width 4-column farm proof strip directly below hero split */}
         <div className="mt-6 grid grid-cols-2 lg:grid-cols-4 bg-white border border-[#E4E0D8] rounded-xl divide-y lg:divide-y-0 lg:divide-x divide-[#E4E0D8]">
           <div className="p-5">
+            <p className="text-xs text-[#5C5E56]">Track Record in Western Nigeria</p>
+            <p className="font-mono tabular-nums text-2xl font-semibold text-[#181A16] mt-1">
+              15 Years
+            </p>
+          </div>
+          <div className="p-5">
             <p className="text-xs text-[#5C5E56]">Ready Stock on Farm</p>
             <p className="font-mono tabular-nums text-2xl font-semibold text-[#181A16] mt-1">
               {totalAvailableHead} Head
@@ -93,12 +99,6 @@ export function HomeView({
             <p className="text-xs text-[#5C5E56]">On-Site Feed Milling</p>
             <p className="font-mono tabular-nums text-2xl font-semibold text-[#181A16] mt-1">
               25kg &amp; 50kg Bags
-            </p>
-          </div>
-          <div className="p-5">
-            <p className="text-xs text-[#5C5E56]">Direct Farm Desk</p>
-            <p className="font-mono tabular-nums text-lg font-semibold text-[#181A16] mt-1">
-              {siteConfig.phoneNumber}
             </p>
           </div>
         </div>

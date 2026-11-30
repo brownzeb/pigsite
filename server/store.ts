@@ -26,22 +26,27 @@ const DEFAULT_DB: PersistedDatabase = {
   siteConfig: {
     farmName: 'OgunGreen Farms',
     locationLabel: 'Km 14 Abeokuta–Sagamu Corridor, Ogun State',
-    phoneNumber: '+234 803 412 8890',
-    whatsappNumber: '+234 803 412 8890',
+    phoneNumber: '+234 901 244 3756',
+    whatsappNumber: '+234 901 244 3756',
     email: 'sales@ogungreenfarms.ng',
     biosecurityNote:
       'Strict footbath disinfection, concrete-walled ventilated pens, borehole water supply, and scheduled veterinary deworming & iron supplementation.',
+    bankDetails: {
+      bankName: 'OgunGreen Business Bank (Confirm on WhatsApp)',
+      accountName: 'OgunGreen Farms',
+      accountNumber: 'Message +234 901 244 3756 for account number',
+    },
     heroBanner: {
-      title: 'Healthy Nigerian-raised pigs and balanced local feed.',
+      title: 'Western Nigeria’s premier pig rearing farm for over 15 years.',
       subtitle:
-        'Commercial Large White, Landrace, Duroc, and high-growth crossbred stock raised in ventilated concrete pens alongside our on-site 25kg & 50kg pig feed mill.',
+        'For 15 years running, OgunGreen Farms has raised healthy Large White, Landrace, Duroc, and crossbred pigs in ventilated concrete pens alongside our on-site 25kg & 50kg pig feed mill.',
       imageUrl: '/images/farm/nigerian-pig-farmer-showing.jpg',
       photoSource: 'wikimedia_reference',
       photoAttribution:
         'Reference photograph · Farmer tending pigs at feeding trough (Wikimedia Commons, CC BY-SA 4.0)',
     },
     secondaryBanner: {
-      title: 'Built for Nigerian tropical climate and feed conversion.',
+      title: '15 years of proven tropical pig husbandry in Western Nigeria.',
       subtitle:
         'Open-sided block pens under shaded roofing keep heat stress low while locally sourced yellow maize, full-fat soya, and palm kernel cake drive steady daily weight gain.',
       imageUrl: '/images/farm/nigeria-pig-farm-epe.jpg',
@@ -50,9 +55,9 @@ const DEFAULT_DB: PersistedDatabase = {
         'Reference photograph · Pig farming facility at LASU Epe, Lagos State (Wikimedia Commons, CC BY-SA 4.0)',
     },
     aboutSection: {
-      headline: 'Raised with veterinary discipline and milled from Nigerian grains.',
+      headline: 'Western Nigeria’s best pig rearing farm — 15 years of veterinary discipline and fresh local feed.',
       storyParagraphOne:
-        'OgunGreen Farms supplies commercial piggeries, smallholder breeders, and wholesale meat buyers across Ogun, Lagos, and Oyo states. Our concrete pens are washed twice daily with borehole water, naturally shaded against afternoon heat, and sectioned into farrowing, nursery, grower, and finisher wings.',
+        'Operating continuously for the past 15 years across the Abeokuta–Sagamu corridor, OgunGreen Farms is recognized as Western Nigeria’s premier pig rearing farm—supplying commercial piggeries, smallholder breeders, and wholesale meat buyers across Ogun, Lagos, Oyo, Osun, and Ondo states. Our concrete pens are washed twice daily with borehole water, naturally shaded against afternoon heat, and sectioned into farrowing, nursery, grower, and finisher wings.',
       storyParagraphTwo:
         'Because feed accounts for over 70% of piggery operating cost in Nigeria, we mill and bag fresh starter, grower, finisher, and lactating sow rations weekly using tested yellow maize, roasted soya meal, wheat offal, palm kernel cake, and essential amino acid premixes.',
       primaryImageUrl: '/images/farm/nigeria-pig-pen-lasu.jpg',

@@ -32,7 +32,7 @@ export function AboutFarmView({ siteConfig, gallery }: AboutFarmViewProps) {
         <div className="lg:col-span-6 bg-white border border-[#E4E0D8] rounded-2xl p-7 sm:p-10 flex flex-col justify-between space-y-6">
           <div className="space-y-4">
             <p className="text-xs font-medium text-[#5C5E56]">
-              About {siteConfig.farmName} · {siteConfig.locationLabel}
+              About {siteConfig.farmName} · 15 Years in Western Nigeria · {siteConfig.locationLabel}
             </p>
             <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#181A16] leading-tight text-balance">
               {siteConfig.aboutSection.headline}

@@ -148,6 +148,36 @@ async function startServer() {
     });
   });
 
+  app.post('/api/orders/receipt', (req, res) => {
+    const body = req.body as Record<string, unknown>;
+    const dataBase64 = typeof body.dataBase64 === 'string' ? body.dataBase64 : '';
+    if (!dataBase64) {
+      res.status(400).json({ error: 'No payment receipt file provided.' });
+      return;
+    }
+    const base64Clean = dataBase64.includes(',')
+      ? dataBase64.split(',').pop() || ''
+      : dataBase64;
+    const buffer = Buffer.from(base64Clean, 'base64');
+    if (buffer.length === 0 || buffer.length > 3 * 1024 * 1024) {
+      res.status(400).json({ error: 'Payment receipt image must be under 3 MB.' });
+      return;
+    }
+    const ext = detectImageExtension(buffer);
+    if (!ext) {
+      res.status(400).json({ error: 'Unsupported receipt format. Upload a JPEG, PNG, or WebP screenshot/photo.' });
+      return;
+    }
+    const safeName = `receipt-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
+    const resolvedPath = path.resolve(UPLOADS_DIR, safeName);
+    if (!resolvedPath.startsWith(UPLOADS_DIR + path.sep)) {
+      res.status(400).json({ error: 'Invalid upload path.' });
+      return;
+    }
+    fs.writeFileSync(resolvedPath, buffer);
+    res.status(201).json({ url: `/uploads/${safeName}` });
+  });
+
   app.post('/api/orders', (req, res) => {
     const body = req.body as Record<string, unknown>;
     const customerName = sanitizeText(body.customerName, 120);
@@ -155,6 +185,8 @@ async function startServer() {
     const deliveryZone = sanitizeText(body.deliveryZone, 120);
     const deliveryAddress = sanitizeText(body.deliveryAddress, 240);
     const paymentMethod = sanitizeText(body.paymentMethod, 40);
+    const transferReference = sanitizeText(body.transferReference, 80);
+    const receiptImageUrl = sanitizeText(body.receiptImageUrl, 300);
     const rawItems = Array.isArray(body.items) ? body.items : [];
 
     if (!customerName || !customerPhone || !deliveryZone || rawItems.length === 0) {
@@ -168,6 +200,18 @@ async function startServer() {
       paymentMethod !== 'Farm Pickup'
     ) {
       res.status(400).json({ error: 'Unsupported payment method.' });
+      return;
+    }
+
+    if (receiptImageUrl && !receiptImageUrl.startsWith('/uploads/')) {
+      res.status(400).json({ error: 'Invalid payment receipt URL.' });
+      return;
+    }
+
+    if (paymentMethod === 'Bank Transfer' && !receiptImageUrl && !transferReference) {
+      res.status(400).json({
+        error: 'For Bank Transfer, please upload your payment receipt or enter your transfer reference.',
+      });
       return;
     }
 
@@ -216,6 +260,8 @@ async function startServer() {
       deliveryZone,
       deliveryAddress: deliveryAddress || deliveryZone,
       paymentMethod,
+      transferReference: transferReference || undefined,
+      receiptImageUrl: receiptImageUrl || undefined,
       items: orderItems,
       deliveryFeeNaira,
       totalNaira: subtotal + deliveryFeeNaira,
@@ -698,6 +744,17 @@ async function startServer() {
       whatsappNumber: b.whatsappNumber ? sanitizeText(b.whatsappNumber, 40) : cur.whatsappNumber,
       email: b.email ? sanitizeText(b.email, 120) : cur.email,
       biosecurityNote: b.biosecurityNote ? sanitizeText(b.biosecurityNote, 360) : cur.biosecurityNote,
+      bankDetails: {
+        bankName: b.bankDetails?.bankName
+          ? sanitizeText(b.bankDetails.bankName, 120)
+          : cur.bankDetails?.bankName || 'OgunGreen Business Bank',
+        accountName: b.bankDetails?.accountName
+          ? sanitizeText(b.bankDetails.accountName, 120)
+          : cur.bankDetails?.accountName || 'OgunGreen Farms',
+        accountNumber: b.bankDetails?.accountNumber
+          ? sanitizeText(b.bankDetails.accountNumber, 80)
+          : cur.bankDetails?.accountNumber || 'Confirm via +234 901 244 3756',
+      },
       heroBanner: {
         title: b.heroBanner?.title ? sanitizeText(b.heroBanner.title, 180) : cur.heroBanner.title,
         subtitle: b.heroBanner?.subtitle
