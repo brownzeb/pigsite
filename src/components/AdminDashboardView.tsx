@@ -25,8 +25,6 @@ import {
   subscribeAdminActivity,
   updateFeedDoc,
   updateGalleryDoc,
-  updateInquiryStatusDoc,
-  updateOrderStatusDoc,
   updatePigDoc,
 } from '../services/farmFirestore';
 import type {
@@ -38,10 +36,13 @@ import type {
   PigBreed,
   PigCategory,
   PigListing,
+  SalesRecord,
   SiteConfig,
+  StockMovement,
 } from '../types/farm';
-import { formatNaira, formatShortDate } from '../utils/format';
+import { formatNaira } from '../utils/format';
 import { AdminImageUploader } from './AdminImageUploader';
+import { AdminLedgerPanel } from './AdminLedgerPanel';
 import { FarmImage } from './FarmImage';
 
 type AdminTab = 'pigs' | 'feeds' | 'gallery' | 'banners_about' | 'activity';
@@ -68,9 +69,11 @@ export function AdminDashboardView({
   const [activeTab, setActiveTab] = useState<AdminTab>('pigs');
   const [bannerMessage, setBannerMessage] = useState('');
 
-  // Orders & inquiries
+  // Orders, inquiries, sales & stock movements
   const [orders, setOrders] = useState<FeedOrder[]>([]);
   const [inquiries, setInquiries] = useState<LivestockInquiry[]>([]);
+  const [salesRecords, setSalesRecords] = useState<SalesRecord[]>([]);
+  const [stockMovements, setStockMovements] = useState<StockMovement[]>([]);
 
   // New pig form
   const [showNewPig, setShowNewPig] = useState(false);
@@ -145,20 +148,24 @@ export function AdminDashboardView({
     };
   }, [user, isAdmin, isLiveFromFirestore]);
 
-  // Real-time orders & inquiries listener for verified admin
+  // Real-time orders, inquiries, sales & stock movements listener for verified admin
   useEffect(() => {
     if (!user || !isAdmin) {
       setOrders([]);
       setInquiries([]);
+      setSalesRecords([]);
+      setStockMovements([]);
       return;
     }
     const unsub = subscribeAdminActivity(
-      (nextOrders, nextInquiries) => {
+      (nextOrders, nextInquiries, nextSales, nextMovements) => {
         setOrders(nextOrders);
         setInquiries(nextInquiries);
+        setSalesRecords(nextSales);
+        setStockMovements(nextMovements);
       },
       () => {
-        notify('Permission or network issue loading live orders.');
+        notify('Permission or network issue loading live orders and farm records.');
       }
     );
     return unsub;
@@ -299,24 +306,6 @@ export function AdminDashboardView({
     }
   }
 
-  async function updateOrderStatus(id: string, status: FeedOrder['status']) {
-    try {
-      await updateOrderStatusDoc(id, status);
-      notify(`Order marked ${status}.`);
-    } catch {
-      notify('Failed to update order status.');
-    }
-  }
-
-  async function updateInquiryStatus(id: string, status: LivestockInquiry['status']) {
-    try {
-      await updateInquiryStatusDoc(id, status);
-      notify(`Inquiry marked ${status}.`);
-    } catch {
-      notify('Failed to update inquiry status.');
-    }
-  }
-
   if (!authReady) {
     return (
       <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-16 text-center text-sm text-[#5C5E56]">
@@ -407,7 +396,9 @@ export function AdminDashboardView({
               { id: 'banners_about' as const, label: 'Banners & About Us', icon: LayoutTemplate },
               {
                 id: 'activity' as const,
-                label: `Orders & Inquiries (${orders.length + inquiries.length})`,
+                label: `Orders & Sales Ledger (${
+                  orders.length + inquiries.length + salesRecords.length
+                })`,
                 icon: ClipboardList,
               },
             ].map((item) => {
@@ -460,7 +451,7 @@ export function AdminDashboardView({
                       ? 'Farm Photo Gallery'
                       : activeTab === 'banners_about'
                         ? 'Homepage Banners & About Us'
-                        : 'Customer Orders & Inquiries'}
+                        : 'All Orders, Sales & Pigs/Feed In & Out'}
               </p>
               <p className="text-xs text-[#5C5E56] mt-0.5">
                 {seeding
@@ -1285,130 +1276,18 @@ export function AdminDashboardView({
             </div>
           )}
 
-          {/* TAB 5: ORDERS & INQUIRIES */}
+          {/* TAB 5: ALL ORDERS, SALES & PIGS/FEED IN & OUT LEDGER */}
           {activeTab === 'activity' && (
-            <div className="space-y-6">
-              <div className="bg-white border border-[#E4E0D8] rounded-xl overflow-hidden">
-                <div className="px-5 py-4 border-b border-[#E4E0D8]">
-                  <h2 className="font-display text-base font-bold text-[#181A16]">
-                    Feed Bag Orders ({orders.length})
-                  </h2>
-                </div>
-                {orders.length === 0 ? (
-                  <p className="p-6 text-sm text-[#5C5E56]">No feed orders placed yet.</p>
-                ) : (
-                  <div className="divide-y divide-[#E4E0D8]">
-                    {orders.map((ord) => (
-                      <div
-                        key={ord.id}
-                        className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-sm"
-                      >
-                        <div className="space-y-1">
-                          <p className="text-xs font-mono text-[#5C5E56]">
-                            {ord.orderNumber} · {formatShortDate(ord.createdAt)} ·{' '}
-                            {ord.paymentMethod}
-                          </p>
-                          <p className="font-semibold text-[#181A16]">
-                            {ord.customerName} ({ord.customerPhone})
-                          </p>
-                          <p className="text-xs text-[#5C5E56]">
-                            {ord.items
-                              .map((i) => `${i.quantity}× ${i.name}`)
-                              .join(', ')}{' '}
-                            — {ord.deliveryZone}
-                          </p>
-                          {(ord.transferReference || ord.receiptImageUrl) && (
-                            <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
-                              {ord.transferReference && (
-                                <span className="font-mono text-[#181A16]">
-                                  Ref: {ord.transferReference}
-                                </span>
-                              )}
-                              {ord.receiptImageUrl && (
-                                <a
-                                  href={ord.receiptImageUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-[#1B4D3E] font-semibold underline"
-                                >
-                                  View Payment Receipt
-                                </a>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-3 shrink-0">
-                          <span className="font-mono tabular-nums font-semibold text-[#181A16]">
-                            {formatNaira(ord.totalNaira)}
-                          </span>
-                          <select
-                            value={ord.status}
-                            onChange={(e) =>
-                              updateOrderStatus(ord.id, e.target.value as FeedOrder['status'])
-                            }
-                            className="px-2.5 py-1.5 text-xs border border-[#E4E0D8] rounded-lg bg-[#FAF9F6]"
-                          >
-                            <option value="Pending">Pending</option>
-                            <option value="Confirmed">Confirmed</option>
-                            <option value="Dispatched">Dispatched</option>
-                            <option value="Completed">Completed</option>
-                          </select>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="bg-white border border-[#E4E0D8] rounded-xl overflow-hidden">
-                <div className="px-5 py-4 border-b border-[#E4E0D8]">
-                  <h2 className="font-display text-base font-bold text-[#181A16]">
-                    Livestock Pen Inspection Inquiries ({inquiries.length})
-                  </h2>
-                </div>
-                {inquiries.length === 0 ? (
-                  <p className="p-6 text-sm text-[#5C5E56]">No livestock inquiries yet.</p>
-                ) : (
-                  <div className="divide-y divide-[#E4E0D8]">
-                    {inquiries.map((inq) => (
-                      <div
-                        key={inq.id}
-                        className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-sm"
-                      >
-                        <div className="space-y-1">
-                          <p className="text-xs font-mono text-[#5C5E56]">
-                            {inq.referenceCode} · {inq.pigTagCode} · Visit:{' '}
-                            {inq.preferredVisitDate}
-                          </p>
-                          <p className="font-semibold text-[#181A16]">
-                            {inq.buyerName} ({inq.buyerPhone}) — {inq.requestedQuantity} head
-                          </p>
-                          <p className="text-xs text-[#5C5E56]">
-                            {inq.pigName} · {inq.buyerLocation}
-                            {inq.notes ? ` · "${inq.notes}"` : ''}
-                          </p>
-                        </div>
-                        <select
-                          value={inq.status}
-                          onChange={(e) =>
-                            updateInquiryStatus(
-                              inq.id,
-                              e.target.value as LivestockInquiry['status']
-                            )
-                          }
-                          className="px-2.5 py-1.5 text-xs border border-[#E4E0D8] rounded-lg bg-[#FAF9F6] shrink-0"
-                        >
-                          <option value="New">New</option>
-                          <option value="Scheduled">Scheduled</option>
-                          <option value="Reserved">Reserved</option>
-                          <option value="Closed">Closed</option>
-                        </select>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
+            <AdminLedgerPanel
+              adminEmail={user.email || BOOTSTRAPPED_ADMIN_EMAIL}
+              pigs={farmData.pigs}
+              feeds={farmData.feeds}
+              orders={orders}
+              inquiries={inquiries}
+              salesRecords={salesRecords}
+              stockMovements={stockMovements}
+              onNotify={notify}
+            />
           )}
         </section>
       </div>

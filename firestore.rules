@@ -332,7 +332,7 @@ service cloud.firestore {
         && isValidOrderItem(data.items[0])
         && data.deliveryFeeNaira is number && data.deliveryFeeNaira >= 0 && data.deliveryFeeNaira <= 500000
         && data.totalNaira is number && data.totalNaira >= 500 && data.totalNaira <= 100000000
-        && data.status in ['Pending', 'Confirmed', 'Dispatched', 'Completed']
+        && data.status in ['Pending', 'Confirmed', 'Dispatched', 'Completed', 'Cancelled']
         && data.createdAt is timestamp;
     }
 
@@ -379,6 +379,116 @@ service cloud.firestore {
         && data.requestedQuantity is number && data.requestedQuantity >= 1 && data.requestedQuantity <= 500
         && data.notes is string && data.notes.size() <= 500
         && data.status in ['New', 'Scheduled', 'Reserved', 'Closed']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSalesRecord(data) {
+      return data.keys().hasAll([
+          'id',
+          'receiptNumber',
+          'direction',
+          'assetType',
+          'itemSummary',
+          'quantity',
+          'unitLabel',
+          'unitPriceNaira',
+          'totalAmountNaira',
+          'counterpartyName',
+          'counterpartyPhone',
+          'paymentMethod',
+          'orderReference',
+          'status',
+          'notes',
+          'recordedBy',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'receiptNumber',
+          'direction',
+          'assetType',
+          'itemSummary',
+          'quantity',
+          'unitLabel',
+          'unitPriceNaira',
+          'totalAmountNaira',
+          'counterpartyName',
+          'counterpartyPhone',
+          'paymentMethod',
+          'orderReference',
+          'status',
+          'notes',
+          'recordedBy',
+          'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.receiptNumber is string && data.receiptNumber.size() >= 4 && data.receiptNumber.size() <= 40 && data.receiptNumber.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.direction in ['Outgoing Sale', 'Incoming Purchase']
+        && data.assetType in ['Pigs', 'Pig Feed', 'Mixed']
+        && data.itemSummary is string && data.itemSummary.size() >= 2 && data.itemSummary.size() <= 240
+        && data.quantity is number && data.quantity >= 1 && data.quantity <= 10000
+        && data.unitLabel in ['Head', 'Bags', 'Units']
+        && data.unitPriceNaira is number && data.unitPriceNaira >= 0 && data.unitPriceNaira <= 10000000
+        && data.totalAmountNaira is number && data.totalAmountNaira >= 0 && data.totalAmountNaira <= 200000000
+        && data.counterpartyName is string && data.counterpartyName.size() >= 2 && data.counterpartyName.size() <= 120
+        && data.counterpartyPhone is string && data.counterpartyPhone.size() <= 32
+        && data.paymentMethod in ['Pay on Delivery', 'Bank Transfer', 'Farm Pickup', 'Cash at Gate']
+        && data.orderReference is string && data.orderReference.size() <= 60
+        && data.status in ['Completed', 'Pending', 'Closed']
+        && data.notes is string && data.notes.size() <= 500
+        && data.recordedBy is string && data.recordedBy.size() >= 5 && data.recordedBy.size() <= 120
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStockMovement(data) {
+      return data.keys().hasAll([
+          'id',
+          'referenceCode',
+          'assetType',
+          'direction',
+          'itemId',
+          'itemName',
+          'quantity',
+          'unitLabel',
+          'unitValueNaira',
+          'totalValueNaira',
+          'counterparty',
+          'reason',
+          'notes',
+          'recordedBy',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'referenceCode',
+          'assetType',
+          'direction',
+          'itemId',
+          'itemName',
+          'quantity',
+          'unitLabel',
+          'unitValueNaira',
+          'totalValueNaira',
+          'counterparty',
+          'reason',
+          'notes',
+          'recordedBy',
+          'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.referenceCode is string && data.referenceCode.size() >= 4 && data.referenceCode.size() <= 40 && data.referenceCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.assetType in ['Pigs', 'Pig Feed']
+        && data.direction in ['In', 'Out']
+        && isValidId(data.itemId)
+        && data.itemName is string && data.itemName.size() >= 2 && data.itemName.size() <= 160
+        && data.quantity is number && data.quantity >= 1 && data.quantity <= 10000
+        && data.unitLabel in ['Head', 'Bags']
+        && data.unitValueNaira is number && data.unitValueNaira >= 0 && data.unitValueNaira <= 10000000
+        && data.totalValueNaira is number && data.totalValueNaira >= 0 && data.totalValueNaira <= 200000000
+        && data.counterparty is string && data.counterparty.size() >= 2 && data.counterparty.size() <= 140
+        && data.reason in ['Customer Sale', 'Order Dispatch', 'Restock / Purchase', 'Farrowing / Birth', 'Feed Milling', 'Pen Feeding', 'Adjustment']
+        && data.notes is string && data.notes.size() <= 500
+        && data.recordedBy is string && data.recordedBy.size() >= 5 && data.recordedBy.size() <= 120
         && data.createdAt is timestamp;
     }
 
@@ -465,7 +575,7 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(photoId);
     }
 
-    // Customer feed orders (PII protected: admin-only read/list, public validated create, admin status update)
+    // Customer feed orders (PII protected: admin-only read/list, public validated create, admin status update; no deletes so closed/cancelled/pending history stays permanent)
     match /orders/{orderId} {
       allow get: if isAdmin() && isValidId(orderId);
       allow list: if isAdmin();
@@ -484,7 +594,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Livestock inquiries (PII protected: admin-only read/list, public validated create verifying pig exists, admin status update)
+    // Livestock inquiries (PII protected: admin-only read/list, public validated create verifying pig exists, admin status update; no deletes)
     match /inquiries/{inquiryId} {
       allow get: if isAdmin() && isValidId(inquiryId);
       allow list: if isAdmin();
@@ -503,6 +613,38 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
       allow delete: if false;
+    }
+
+    // Permanent sales & incoming purchase order ledger (PII protected: admin-only read/write, no delete)
+    match /sales_records/{saleId} {
+      allow get: if isAdmin() && isValidId(saleId);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(saleId)
+        && incoming().id == saleId
+        && isValidSalesRecord(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(saleId)
+        && isValidSalesRecord(incoming())
+        && incoming().id == existing().id
+        && incoming().receiptNumber == existing().receiptNumber
+        && incoming().recordedBy == existing().recordedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes']);
+      allow delete: if false;
+    }
+
+    // Immutable pig & pig feed in/out movement ledger (admin-only read/create, no update or delete)
+    match /stock_movements/{movementId} {
+      allow get: if isAdmin() && isValidId(movementId);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(movementId)
+        && incoming().id == movementId
+        && isValidStockMovement(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
     }
   }
 }

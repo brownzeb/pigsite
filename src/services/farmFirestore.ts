@@ -29,7 +29,9 @@ import type {
   GalleryPhoto,
   LivestockInquiry,
   PigListing,
+  SalesRecord,
   SiteConfig,
+  StockMovement,
 } from '../types/farm';
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'thomaspascal079@gmail.com';
@@ -391,11 +393,20 @@ export function subscribePublicFarmData(
 }
 
 export function subscribeAdminActivity(
-  onData: (orders: FeedOrder[], inquiries: LivestockInquiry[]) => void,
+  onData: (
+    orders: FeedOrder[],
+    inquiries: LivestockInquiry[],
+    salesRecords: SalesRecord[],
+    stockMovements: StockMovement[]
+  ) => void,
   onError: (err: Error) => void
 ): () => void {
   let orders: FeedOrder[] = [];
   let inquiries: LivestockInquiry[] = [];
+  let salesRecords: SalesRecord[] = [];
+  let stockMovements: StockMovement[] = [];
+
+  const emit = () => onData(orders, inquiries, salesRecords, stockMovements);
 
   const unsubOrders = onSnapshot(
     query(collection(db, 'orders'), orderBy('createdAt', 'desc')),
@@ -408,7 +419,7 @@ export function subscribeAdminActivity(
           createdAt: toIsoString(raw.createdAt),
         };
       });
-      onData(orders, inquiries);
+      emit();
     },
     (err) => {
       try {
@@ -430,7 +441,7 @@ export function subscribeAdminActivity(
           createdAt: toIsoString(raw.createdAt),
         };
       });
-      onData(orders, inquiries);
+      emit();
     },
     (err) => {
       try {
@@ -441,9 +452,55 @@ export function subscribeAdminActivity(
     }
   );
 
+  const unsubSales = onSnapshot(
+    query(collection(db, 'sales_records'), orderBy('createdAt', 'desc')),
+    (snap) => {
+      salesRecords = snap.docs.map((d) => {
+        const raw = d.data();
+        return {
+          ...(raw as SalesRecord),
+          id: d.id,
+          createdAt: toIsoString(raw.createdAt),
+        };
+      });
+      emit();
+    },
+    (err) => {
+      try {
+        handleFirestoreError(err, OperationType.LIST, 'sales_records');
+      } catch (wrapped) {
+        onError(wrapped as Error);
+      }
+    }
+  );
+
+  const unsubMovements = onSnapshot(
+    query(collection(db, 'stock_movements'), orderBy('createdAt', 'desc')),
+    (snap) => {
+      stockMovements = snap.docs.map((d) => {
+        const raw = d.data();
+        return {
+          ...(raw as StockMovement),
+          id: d.id,
+          createdAt: toIsoString(raw.createdAt),
+        };
+      });
+      emit();
+    },
+    (err) => {
+      try {
+        handleFirestoreError(err, OperationType.LIST, 'stock_movements');
+      } catch (wrapped) {
+        onError(wrapped as Error);
+      }
+    }
+  );
+
   return () => {
     unsubOrders();
     unsubInquiries();
+    unsubSales();
+    unsubMovements();
   };
 }
 
@@ -789,3 +846,261 @@ export async function updateInquiryStatusDoc(
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
+
+export async function createSalesRecordDoc(
+  input: Omit<SalesRecord, 'id' | 'receiptNumber' | 'recordedBy' | 'createdAt'>,
+  adminEmail: string
+): Promise<void> {
+  const id = sanitizeId(`sale-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, 'sale');
+  const receiptNumber = `SAL-${Math.floor(1000 + Math.random() * 9000)}`;
+  const path = `sales_records/${id}`;
+  const qty = Math.max(1, Math.min(10000, Math.round(Number(input.quantity) || 1)));
+  const unitPrice = Math.max(0, Math.min(10000000, Math.round(Number(input.unitPriceNaira) || 0)));
+  const totalAmount = Math.max(
+    0,
+    Math.min(200000000, Math.round(Number(input.totalAmountNaira) || qty * unitPrice))
+  );
+
+  try {
+    await setDoc(doc(db, 'sales_records', id), {
+      id,
+      receiptNumber,
+      direction: input.direction,
+      assetType: input.assetType,
+      itemSummary: sanitizeStr(input.itemSummary, 240, 'Farm Transaction'),
+      quantity: qty,
+      unitLabel: input.unitLabel,
+      unitPriceNaira: unitPrice,
+      totalAmountNaira: totalAmount,
+      counterpartyName: sanitizeStr(input.counterpartyName, 120, 'Walk-in Customer'),
+      counterpartyPhone: sanitizeStr(input.counterpartyPhone, 32, ''),
+      paymentMethod: input.paymentMethod,
+      orderReference: sanitizeStr(input.orderReference, 60, ''),
+      status: input.status,
+      notes: sanitizeStr(input.notes, 500, ''),
+      recordedBy: sanitizeStr(adminEmail, 120, BOOTSTRAPPED_ADMIN_EMAIL),
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateSalesRecordDoc(
+  id: string,
+  status: SalesRecord['status'],
+  notes: string
+): Promise<void> {
+  const path = `sales_records/${id}`;
+  try {
+    await updateDoc(doc(db, 'sales_records', id), {
+      status,
+      notes: sanitizeStr(notes, 500, ''),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function recordStockMovementDoc(
+  input: Omit<StockMovement, 'id' | 'referenceCode' | 'recordedBy' | 'createdAt'>,
+  adminEmail: string,
+  syncLiveInventory?: { currentQty: number }
+): Promise<void> {
+  const id = sanitizeId(`mov-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, 'mov');
+  const referenceCode = `MOV-${Math.floor(1000 + Math.random() * 9000)}`;
+  const path = `stock_movements/${id}`;
+  const qty = Math.max(1, Math.min(10000, Math.round(Number(input.quantity) || 1)));
+  const unitVal = Math.max(0, Math.min(10000000, Math.round(Number(input.unitValueNaira) || 0)));
+  const totalVal = Math.max(
+    0,
+    Math.min(200000000, Math.round(Number(input.totalValueNaira) || qty * unitVal))
+  );
+  const itemId = sanitizeId(input.itemId || 'manual-entry', 'item');
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'stock_movements', id), {
+      id,
+      referenceCode,
+      assetType: input.assetType,
+      direction: input.direction,
+      itemId,
+      itemName: sanitizeStr(input.itemName, 160, 'Farm Stock'),
+      quantity: qty,
+      unitLabel: input.unitLabel,
+      unitValueNaira: unitVal,
+      totalValueNaira: totalVal,
+      counterparty: sanitizeStr(input.counterparty, 140, 'OgunGreen Farm Operations'),
+      reason: input.reason,
+      notes: sanitizeStr(input.notes, 500, ''),
+      recordedBy: sanitizeStr(adminEmail, 120, BOOTSTRAPPED_ADMIN_EMAIL),
+      createdAt: serverTimestamp(),
+    });
+
+    if (syncLiveInventory && itemId !== 'manual-entry') {
+      const delta = input.direction === 'In' ? qty : -qty;
+      const nextQty = Math.max(0, syncLiveInventory.currentQty + delta);
+      if (input.assetType === 'Pigs') {
+        batch.update(doc(db, 'pigs', itemId), {
+          quantityAvailable: Math.min(1000, nextQty),
+          ...(nextQty === 0 ? { availability: 'Sold' } : { availability: 'Available' }),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.update(doc(db, 'feeds', itemId), {
+          bagsInStock: Math.min(50000, nextQty),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function completeFeedOrderWithLedger(
+  order: FeedOrder,
+  feeds: FeedProduct[],
+  adminEmail: string
+): Promise<void> {
+  const path = `orders/${order.id}`;
+  const saleId = sanitizeId(`sale-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, 'sale');
+  const receiptNumber = `SAL-${Math.floor(1000 + Math.random() * 9000)}`;
+  const totalBags = order.items.reduce((sum, i) => sum + i.quantity, 0);
+  const summary = order.items.map((i) => `${i.quantity}x ${i.name}`).join(', ');
+  const avgUnitPrice = totalBags > 0 ? Math.round(order.totalNaira / totalBags) : order.totalNaira;
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'orders', order.id), { status: 'Completed' });
+    batch.set(doc(db, 'sales_records', saleId), {
+      id: saleId,
+      receiptNumber,
+      direction: 'Outgoing Sale',
+      assetType: 'Pig Feed',
+      itemSummary: sanitizeStr(summary, 240, 'Feed Order'),
+      quantity: Math.max(1, totalBags),
+      unitLabel: 'Bags',
+      unitPriceNaira: Math.max(0, avgUnitPrice),
+      totalAmountNaira: Math.max(0, Math.round(order.totalNaira)),
+      counterpartyName: sanitizeStr(order.customerName, 120, 'Feed Customer'),
+      counterpartyPhone: sanitizeStr(order.customerPhone, 32, ''),
+      paymentMethod: order.paymentMethod,
+      orderReference: sanitizeStr(order.orderNumber, 60, ''),
+      status: 'Completed',
+      notes: sanitizeStr(`Fulfilled ${order.deliveryZone} (${order.deliveryAddress})`, 500),
+      recordedBy: sanitizeStr(adminEmail, 120, BOOTSTRAPPED_ADMIN_EMAIL),
+      createdAt: serverTimestamp(),
+    });
+
+    for (const item of order.items) {
+      const movId = sanitizeId(
+        `mov-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        'mov'
+      );
+      batch.set(doc(db, 'stock_movements', movId), {
+        id: movId,
+        referenceCode: `MOV-${Math.floor(1000 + Math.random() * 9000)}`,
+        assetType: 'Pig Feed',
+        direction: 'Out',
+        itemId: sanitizeId(item.feedId, 'feed'),
+        itemName: sanitizeStr(item.name, 160, 'Pig Feed'),
+        quantity: Math.max(1, Math.round(item.quantity)),
+        unitLabel: 'Bags',
+        unitValueNaira: Math.max(0, Math.round(item.unitPriceNaira)),
+        totalValueNaira: Math.max(0, Math.round(item.unitPriceNaira * item.quantity)),
+        counterparty: sanitizeStr(`${order.customerName} (${order.orderNumber})`, 140),
+        reason: 'Order Dispatch',
+        notes: sanitizeStr(`Dispatched via ${order.paymentMethod}`, 500),
+        recordedBy: sanitizeStr(adminEmail, 120, BOOTSTRAPPED_ADMIN_EMAIL),
+        createdAt: serverTimestamp(),
+      });
+
+      const liveFeed = feeds.find((f) => f.id === item.feedId);
+      if (liveFeed) {
+        const nextBags = Math.max(0, liveFeed.bagsInStock - item.quantity);
+        batch.update(doc(db, 'feeds', liveFeed.id), {
+          bagsInStock: Math.min(50000, nextBags),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function completeInquiryWithSale(
+  inquiry: LivestockInquiry,
+  pig: PigListing | undefined,
+  unitPriceNaira: number,
+  paymentMethod: SalesRecord['paymentMethod'],
+  adminEmail: string
+): Promise<void> {
+  const path = `inquiries/${inquiry.id}`;
+  const saleId = sanitizeId(`sale-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, 'sale');
+  const movId = sanitizeId(`mov-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, 'mov');
+  const qty = Math.max(1, Math.round(inquiry.requestedQuantity));
+  const unitPrice = Math.max(0, Math.round(unitPriceNaira));
+  const totalAmount = qty * unitPrice;
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'inquiries', inquiry.id), { status: 'Closed' });
+    batch.set(doc(db, 'sales_records', saleId), {
+      id: saleId,
+      receiptNumber: `SAL-${Math.floor(1000 + Math.random() * 9000)}`,
+      direction: 'Outgoing Sale',
+      assetType: 'Pigs',
+      itemSummary: sanitizeStr(`${inquiry.pigName} (${inquiry.pigTagCode})`, 240),
+      quantity: qty,
+      unitLabel: 'Head',
+      unitPriceNaira: unitPrice,
+      totalAmountNaira: totalAmount,
+      counterpartyName: sanitizeStr(inquiry.buyerName, 120, 'Livestock Buyer'),
+      counterpartyPhone: sanitizeStr(inquiry.buyerPhone, 32, ''),
+      paymentMethod,
+      orderReference: sanitizeStr(inquiry.referenceCode, 60, ''),
+      status: 'Completed',
+      notes: sanitizeStr(`Livestock inspection & purchase · ${inquiry.buyerLocation}`, 500),
+      recordedBy: sanitizeStr(adminEmail, 120, BOOTSTRAPPED_ADMIN_EMAIL),
+      createdAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'stock_movements', movId), {
+      id: movId,
+      referenceCode: `MOV-${Math.floor(1000 + Math.random() * 9000)}`,
+      assetType: 'Pigs',
+      direction: 'Out',
+      itemId: sanitizeId(inquiry.pigId, 'pig'),
+      itemName: sanitizeStr(inquiry.pigName, 160),
+      quantity: qty,
+      unitLabel: 'Head',
+      unitValueNaira: unitPrice,
+      totalValueNaira: totalAmount,
+      counterparty: sanitizeStr(`${inquiry.buyerName} (${inquiry.referenceCode})`, 140),
+      reason: 'Customer Sale',
+      notes: sanitizeStr(`Sold from pen · ${inquiry.buyerLocation}`, 500),
+      recordedBy: sanitizeStr(adminEmail, 120, BOOTSTRAPPED_ADMIN_EMAIL),
+      createdAt: serverTimestamp(),
+    });
+
+    if (pig) {
+      const nextHead = Math.max(0, pig.quantityAvailable - qty);
+      batch.update(doc(db, 'pigs', pig.id), {
+        quantityAvailable: Math.min(1000, nextHead),
+        ...(nextHead === 0 ? { availability: 'Sold' } : {}),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+

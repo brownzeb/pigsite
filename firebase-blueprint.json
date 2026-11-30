@@ -157,7 +157,7 @@
         "items": { "type": "array" },
         "deliveryFeeNaira": { "type": "number" },
         "totalNaira": { "type": "number" },
-        "status": { "type": "string", "enum": ["Pending", "Confirmed", "Dispatched", "Completed"] },
+        "status": { "type": "string", "enum": ["Pending", "Confirmed", "Dispatched", "Completed", "Cancelled"] },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": [
@@ -221,6 +221,88 @@
         "addedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["email", "addedAt"]
+    },
+    "SalesRecord": {
+      "title": "SalesRecord",
+      "description": "Permanent record of every pig and pig feed sale or incoming supply purchase order (PII protected; admin-only).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiptNumber": { "type": "string", "minLength": 4, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "direction": { "type": "string", "enum": ["Outgoing Sale", "Incoming Purchase"] },
+        "assetType": { "type": "string", "enum": ["Pigs", "Pig Feed", "Mixed"] },
+        "itemSummary": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "quantity": { "type": "number" },
+        "unitLabel": { "type": "string", "enum": ["Head", "Bags", "Units"] },
+        "unitPriceNaira": { "type": "number" },
+        "totalAmountNaira": { "type": "number" },
+        "counterpartyName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "counterpartyPhone": { "type": "string", "maxLength": 32 },
+        "paymentMethod": { "type": "string", "enum": ["Pay on Delivery", "Bank Transfer", "Farm Pickup", "Cash at Gate"] },
+        "orderReference": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["Completed", "Pending", "Closed"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "recordedBy": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "receiptNumber",
+        "direction",
+        "assetType",
+        "itemSummary",
+        "quantity",
+        "unitLabel",
+        "unitPriceNaira",
+        "totalAmountNaira",
+        "counterpartyName",
+        "counterpartyPhone",
+        "paymentMethod",
+        "orderReference",
+        "status",
+        "notes",
+        "recordedBy",
+        "createdAt"
+      ]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Audit ledger of all pigs and pig feed coming in and going out of the farm.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceCode": { "type": "string", "minLength": 4, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assetType": { "type": "string", "enum": ["Pigs", "Pig Feed"] },
+        "direction": { "type": "string", "enum": ["In", "Out"] },
+        "itemId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "quantity": { "type": "number" },
+        "unitLabel": { "type": "string", "enum": ["Head", "Bags"] },
+        "unitValueNaira": { "type": "number" },
+        "totalValueNaira": { "type": "number" },
+        "counterparty": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "reason": { "type": "string", "enum": ["Customer Sale", "Order Dispatch", "Restock / Purchase", "Farrowing / Birth", "Feed Milling", "Pen Feeding", "Adjustment"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "recordedBy": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "referenceCode",
+        "assetType",
+        "direction",
+        "itemId",
+        "itemName",
+        "quantity",
+        "unitLabel",
+        "unitValueNaira",
+        "totalValueNaira",
+        "counterparty",
+        "reason",
+        "notes",
+        "recordedBy",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -247,6 +329,14 @@
     "/inquiries/{inquiryId}": {
       "schema": { "$ref": "#/entities/LivestockInquiry" },
       "description": "Livestock inspection inquiries (PII protected; admin-only reads)."
+    },
+    "/sales_records/{saleId}": {
+      "schema": { "$ref": "#/entities/SalesRecord" },
+      "description": "Permanent sales and incoming purchase ledger (PII protected; admin-only reads and writes)."
+    },
+    "/stock_movements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Pigs and pig feed in/out movement audit log (admin-only reads and writes)."
     },
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminUser" },

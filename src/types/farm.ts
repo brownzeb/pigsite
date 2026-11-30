@@ -126,7 +126,7 @@ export interface FeedOrder {
   items: FeedOrderItem[];
   deliveryFeeNaira: number;
   totalNaira: number;
-  status: 'Pending' | 'Confirmed' | 'Dispatched' | 'Completed';
+  status: 'Pending' | 'Confirmed' | 'Dispatched' | 'Completed' | 'Cancelled';
   createdAt: string;
 }
 
@@ -145,3 +145,49 @@ export interface LivestockInquiry {
   status: 'New' | 'Scheduled' | 'Reserved' | 'Closed';
   createdAt: string;
 }
+
+export interface SalesRecord {
+  id: string;
+  receiptNumber: string;
+  direction: 'Outgoing Sale' | 'Incoming Purchase';
+  assetType: 'Pigs' | 'Pig Feed' | 'Mixed';
+  itemSummary: string;
+  quantity: number;
+  unitLabel: 'Head' | 'Bags' | 'Units';
+  unitPriceNaira: number;
+  totalAmountNaira: number;
+  counterpartyName: string;
+  counterpartyPhone: string;
+  paymentMethod: 'Pay on Delivery' | 'Bank Transfer' | 'Farm Pickup' | 'Cash at Gate';
+  orderReference: string;
+  status: 'Completed' | 'Pending' | 'Closed';
+  notes: string;
+  recordedBy: string;
+  createdAt: string;
+}
+
+export interface StockMovement {
+  id: string;
+  referenceCode: string;
+  assetType: 'Pigs' | 'Pig Feed';
+  direction: 'In' | 'Out';
+  itemId: string;
+  itemName: string;
+  quantity: number;
+  unitLabel: 'Head' | 'Bags';
+  unitValueNaira: number;
+  totalValueNaira: number;
+  counterparty: string;
+  reason:
+    | 'Customer Sale'
+    | 'Order Dispatch'
+    | 'Restock / Purchase'
+    | 'Farrowing / Birth'
+    | 'Feed Milling'
+    | 'Pen Feeding'
+    | 'Adjustment';
+  notes: string;
+  recordedBy: string;
+  createdAt: string;
+}
+

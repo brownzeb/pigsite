@@ -4,9 +4,9 @@
 1. **Default-Deny Baseline**: Every unspecified document path defaults to deny for both reads and writes.
 2. **Admin Identity Integrity**: Admin access is restricted to verified Firebase Auth accounts whose verified email matches `thomaspascal079@gmail.com` or whose UID exists in `/admins/{uid}` (`request.auth.token.email_verified == true` enforced).
 3. **Catalog Write Protection**: Only verified admins can create, update, or delete `/site_config/main`, `/pigs/{pigId}`, `/feeds/{feedId}`, and `/gallery/{photoId}`.
-4. **PII Isolation**: `/orders/{orderId}` and `/inquiries/{inquiryId}` contain customer phone numbers and delivery addresses. `get` and `list` on `/orders` and `/inquiries` are strictly restricted to `isAdmin()`.
+4. **PII Isolation**: `/orders/{orderId}`, `/inquiries/{inquiryId}`, and `/sales_records/{saleId}` contain customer phone numbers, names, and delivery/counterparty details. `get` and `list` are strictly restricted to `isAdmin()`. `/stock_movements/{movementId}` is also admin-only so internal farm inventory flows remain private.
 5. **Initial Workflow State Lock**: Public order creation MUST start with `status == 'Pending'` and `createdAt == request.time`. Public inquiry creation MUST start with `status == 'New'`, `createdAt == request.time`, and reference an existing `/pigs/{pigId}` document (`exists(...)`).
-6. **Immutable Identifiers & Timestamps**: Once created, `orderNumber`, `createdAt`, `referenceCode`, and `pigId` cannot be mutated.
+6. **Immutable Audit & Identifiers**: Once created, `orderNumber`, `createdAt`, `referenceCode`, `receiptNumber`, `recordedBy`, and `pigId` cannot be mutated. Orders, inquiries, sales records, and stock movements cannot be deleted from client SDKs (`allow delete: if false`) so closed, pending, and completed records remain permanently auditable.
 7. **Strict Shape & Size Bounds**: Every document checks `keys().hasAll(...)` + `keys().hasOnly(...)`, regex-guarded document IDs (`^[a-zA-Z0-9_-]+$`), and explicit string `.size()` / bounded list limits (`items.size() <= 20`).
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
