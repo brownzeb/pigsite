@@ -37,9 +37,9 @@ const DEFAULT_DB: PersistedDatabase = {
       accountNumber: 'Message +234 901 244 3756 for account number',
     },
     heroBanner: {
-      title: 'Western Nigeria’s premier pig rearing farm for over 15 years.',
+      title: 'Healthy pigs & fresh local feed.',
       subtitle:
-        'For 15 years running, OgunGreen Farms has raised healthy Large White, Landrace, Duroc, and crossbred pigs in ventilated concrete pens alongside our on-site 25kg & 50kg pig feed mill.',
+        '15 years raising Large White, Landrace, Duroc & crossbred stock alongside 25kg/50kg pig feeds.',
       imageUrl: '/images/farm/nigerian-pig-farmer-showing.jpg',
       photoSource: 'wikimedia_reference',
       photoAttribution:

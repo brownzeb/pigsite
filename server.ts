@@ -282,7 +282,7 @@ async function startServer() {
     const buyerLocation = sanitizeText(body.buyerLocation, 140);
     const preferredVisitDate = sanitizeText(body.preferredVisitDate, 30);
     const notes = sanitizeText(body.notes, 500);
-    const requestedQuantity = Math.max(1, Math.min(50, Math.floor(Number(body.requestedQuantity || 1))));
+    const requestedQuantity = Math.max(1, Math.min(500, Math.floor(Number(body.requestedQuantity || 1))));
 
     if (!pigId || !buyerName || !buyerPhone) {
       res.status(400).json({ error: 'Name, phone number, and livestock selection are required.' });

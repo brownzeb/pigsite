@@ -424,11 +424,19 @@ export function PigsCatalogView({
                         <input
                           type="number"
                           min={1}
-                          max={Math.max(1, selectedPig.quantityAvailable)}
+                          max={500}
                           value={requestedQuantity}
-                          onChange={(e) => setRequestedQuantity(Number(e.target.value) || 1)}
+                          onChange={(e) => {
+                            const val = parseInt(e.target.value, 10);
+                            setRequestedQuantity(Number.isNaN(val) ? 1 : Math.max(1, val));
+                          }}
                           className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-[#FAF9F6] border border-[#E4E0D8] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1B4D3E]"
                         />
+                        {requestedQuantity > selectedPig.quantityAvailable && (
+                          <p className="text-[11px] text-[#5C5E56] mt-1">
+                            Bulk request ({requestedQuantity} head) will be matched across our farm pens.
+                          </p>
+                        )}
                       </div>
                     </div>
 
