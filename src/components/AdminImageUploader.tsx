@@ -1,9 +1,9 @@
 import { Check, Loader2, Upload } from 'lucide-react';
 import { useRef, useState, type ChangeEvent } from 'react';
+import { auth } from '../firebase';
 import { formatBytes, optimizeImageFile } from '../utils/format';
 
 interface AdminImageUploaderProps {
-  token: string;
   prefix: string;
   maxDimension?: number;
   buttonLabel?: string;
@@ -11,7 +11,6 @@ interface AdminImageUploaderProps {
 }
 
 export function AdminImageUploader({
-  token,
   prefix,
   maxDimension = 1280,
   buttonLabel = 'Upload & Optimize Photo',
@@ -28,19 +27,30 @@ export function AdminImageUploader({
     setError('');
     setBusy(true);
     try {
+      const user = auth.currentUser;
+      if (!user) {
+        setError('Please sign in with your Google admin account first.');
+        return;
+      }
+      const idToken = await user.getIdToken();
       const optimized = await optimizeImageFile(file, maxDimension, 0.82);
       const res = await fetch('/api/admin/upload', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${idToken}`,
         },
         body: JSON.stringify({
           prefix,
           dataBase64: optimized.dataBase64,
         }),
       });
-      const data = (await res.json()) as { url?: string; bytes?: number; format?: string; error?: string };
+      const data = (await res.json()) as {
+        url?: string;
+        bytes?: number;
+        format?: string;
+        error?: string;
+      };
       if (!res.ok || !data.url) {
         setError(data.error || 'Upload failed.');
         return;

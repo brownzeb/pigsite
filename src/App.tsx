@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import { useEffect, useState } from 'react';
 import { AboutFarmView } from './components/AboutFarmView';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { CartDrawer } from './components/CartDrawer';
@@ -6,12 +7,13 @@ import { FeedsShopView } from './components/FeedsShopView';
 import { HomeView } from './components/HomeView';
 import { Navbar, type ActiveRoute } from './components/Navbar';
 import { PigsCatalogView } from './components/PigsCatalogView';
+import { DELIVERY_ZONES } from './data/defaultFarmCatalog';
+import { auth } from './firebase';
+import {
+  checkIsVerifiedAdmin,
+  subscribePublicFarmData,
+} from './services/farmFirestore';
 import type { CartItem, FarmDataset, PigListing } from './types/farm';
-
-interface DeliveryZoneOption {
-  zone: string;
-  feeNaira: number;
-}
 
 function getInitialRoute(): ActiveRoute {
   if (typeof window === 'undefined') return 'home';
@@ -27,38 +29,45 @@ function getInitialRoute(): ActiveRoute {
 export default function App() {
   const [activeRoute, setActiveRoute] = useState<ActiveRoute>(getInitialRoute);
   const [farmData, setFarmData] = useState<FarmDataset | null>(null);
-  const [deliveryZones, setDeliveryZones] = useState<DeliveryZoneOption[]>([]);
+  const [isLiveFromFirestore, setIsLiveFromFirestore] = useState(false);
   const [loadError, setLoadError] = useState('');
 
   const [selectedPig, setSelectedPig] = useState<PigListing | null>(null);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [cartToast, setCartToast] = useState('');
-  const [adminToken, setAdminToken] = useState<string | null>(null);
 
-  const fetchFarmData = useCallback(async () => {
-    try {
-      const res = await fetch('/api/farm-data');
-      if (!res.ok) throw new Error('Failed to load farm catalog.');
-      const data = (await res.json()) as FarmDataset & {
-        deliveryZones?: DeliveryZoneOption[];
-      };
-      setFarmData({
-        pigs: data.pigs,
-        feeds: data.feeds,
-        gallery: data.gallery,
-        siteConfig: data.siteConfig,
-      });
-      setDeliveryZones(data.deliveryZones || []);
-      setLoadError('');
-    } catch {
-      setLoadError('Unable to load OgunGreen Farms catalog. Please refresh.');
-    }
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    const unsubAuth = onAuthStateChanged(auth, async (user) => {
+      setAuthUser(user);
+      if (user) {
+        const verified = await checkIsVerifiedAdmin(user);
+        setIsAdmin(verified);
+      } else {
+        setIsAdmin(false);
+      }
+      setAuthReady(true);
+    });
+    return unsubAuth;
   }, []);
 
   useEffect(() => {
-    fetchFarmData();
-  }, [fetchFarmData]);
+    const unsubData = subscribePublicFarmData(
+      (data, live) => {
+        setFarmData(data);
+        setIsLiveFromFirestore(live);
+        setLoadError('');
+      },
+      () => {
+        setLoadError('Unable to load OgunGreen Farms catalog from Firestore. Please refresh.');
+      }
+    );
+    return unsubData;
+  }, []);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -124,7 +133,7 @@ export default function App() {
           <p className="text-sm text-[#5C5E56]">{loadError}</p>
           <button
             type="button"
-            onClick={fetchFarmData}
+            onClick={() => window.location.reload()}
             className="px-4 py-2 rounded-lg bg-[#1B4D3E] text-white text-sm font-semibold cursor-pointer"
           >
             Retry
@@ -190,7 +199,7 @@ export default function App() {
             selectedPig={selectedPig}
             onSelectPig={setSelectedPig}
             onInquiryCreated={() => {
-              // Inquiry persisted on server
+              // Inquiry persisted in Cloud Firestore
             }}
           />
         )}
@@ -208,10 +217,11 @@ export default function App() {
 
         {activeRoute === 'admin' && (
           <AdminDashboardView
-            token={adminToken}
-            onSetToken={setAdminToken}
+            user={authUser}
+            authReady={authReady}
+            isAdmin={isAdmin}
             farmData={farmData}
-            onRefreshData={fetchFarmData}
+            isLiveFromFirestore={isLiveFromFirestore}
           />
         )}
       </main>
@@ -269,12 +279,11 @@ export default function App() {
         cart={cart}
         feeds={farmData.feeds}
         siteConfig={farmData.siteConfig}
-        deliveryZones={deliveryZones}
+        deliveryZones={DELIVERY_ZONES}
         onUpdateQty={handleUpdateCartQty}
         onRemoveItem={handleRemoveCartItem}
         onOrderSuccess={() => {
           setCart([]);
-          fetchFarmData();
         }}
       />
     </div>

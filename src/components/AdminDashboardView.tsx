@@ -1,3 +1,4 @@
+import { signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
   ClipboardList,
   Image as ImageIcon,
@@ -10,6 +11,24 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
+import { auth, googleProvider } from '../firebase';
+import {
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  createFeedDoc,
+  createGalleryDoc,
+  createPigDoc,
+  deleteFeedDoc,
+  deleteGalleryDoc,
+  deletePigDoc,
+  saveSiteConfigDoc,
+  seedFirestoreCatalogIfNeeded,
+  subscribeAdminActivity,
+  updateFeedDoc,
+  updateGalleryDoc,
+  updateInquiryStatusDoc,
+  updateOrderStatusDoc,
+  updatePigDoc,
+} from '../services/farmFirestore';
 import type {
   FarmDataset,
   FeedOrder,
@@ -28,26 +47,23 @@ import { FarmImage } from './FarmImage';
 type AdminTab = 'pigs' | 'feeds' | 'gallery' | 'banners_about' | 'activity';
 
 interface AdminDashboardViewProps {
-  token: string | null;
-  onSetToken: (token: string | null) => void;
+  user: User | null;
+  authReady: boolean;
+  isAdmin: boolean;
   farmData: FarmDataset;
-  onRefreshData: () => Promise<void>;
+  isLiveFromFirestore: boolean;
 }
 
 export function AdminDashboardView({
-  token,
-  onSetToken,
+  user,
+  authReady,
+  isAdmin,
   farmData,
-  onRefreshData,
+  isLiveFromFirestore,
 }: AdminDashboardViewProps) {
-  const [authStatus, setAuthStatus] = useState<{
-    loading: boolean;
-    envConfigured: boolean;
-    claimed: boolean;
-  }>({ loading: true, envConfigured: false, claimed: false });
-  const [passwordInput, setPasswordInput] = useState('');
   const [authError, setAuthError] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
+  const [seeding, setSeeding] = useState(false);
 
   const [activeTab, setActiveTab] = useState<AdminTab>('pigs');
   const [bannerMessage, setBannerMessage] = useState('');
@@ -107,306 +123,209 @@ export function AdminDashboardView({
     setSiteDraft(farmData.siteConfig);
   }, [farmData.siteConfig]);
 
+  // Seed Firestore catalog automatically on first verified admin sign-in if empty
   useEffect(() => {
+    if (!user || !isAdmin || isLiveFromFirestore) return;
     let active = true;
-    async function checkAuth() {
-      try {
-        const res = await fetch('/api/admin/auth-status', {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
-        const data = (await res.json()) as {
-          envConfigured: boolean;
-          claimed: boolean;
-          authenticated: boolean;
-        };
-        if (!active) return;
-        setAuthStatus({
-          loading: false,
-          envConfigured: data.envConfigured,
-          claimed: data.claimed,
-        });
-        if (token && !data.authenticated) {
-          onSetToken(null);
+    setSeeding(true);
+    seedFirestoreCatalogIfNeeded()
+      .then((seeded) => {
+        if (active && seeded) {
+          notify('Live Firestore farm database initialized.');
         }
-      } catch {
-        if (active) {
-          setAuthStatus((s) => ({ ...s, loading: false }));
-        }
-      }
-    }
-    checkAuth();
+      })
+      .catch(() => {
+        if (active) notify('Could not initialize Firestore catalog.');
+      })
+      .finally(() => {
+        if (active) setSeeding(false);
+      });
     return () => {
       active = false;
     };
-  }, [token, onSetToken]);
+  }, [user, isAdmin, isLiveFromFirestore]);
 
-  async function loadActivity(activeToken: string) {
-    try {
-      const res = await fetch('/api/admin/activity', {
-        headers: { Authorization: `Bearer ${activeToken}` },
-      });
-      if (!res.ok) return;
-      const data = (await res.json()) as {
-        orders: FeedOrder[];
-        inquiries: LivestockInquiry[];
-      };
-      setOrders(data.orders || []);
-      setInquiries(data.inquiries || []);
-    } catch {
-      // ignore transient load failure
-    }
-  }
-
+  // Real-time orders & inquiries listener for verified admin
   useEffect(() => {
-    if (token) {
-      loadActivity(token);
+    if (!user || !isAdmin) {
+      setOrders([]);
+      setInquiries([]);
+      return;
     }
-  }, [token]);
+    const unsub = subscribeAdminActivity(
+      (nextOrders, nextInquiries) => {
+        setOrders(nextOrders);
+        setInquiries(nextInquiries);
+      },
+      () => {
+        notify('Permission or network issue loading live orders.');
+      }
+    );
+    return unsub;
+  }, [user, isAdmin]);
 
   function notify(msg: string) {
     setBannerMessage(msg);
     setTimeout(() => setBannerMessage(''), 4000);
   }
 
-  async function handleAuthSubmit(e: FormEvent) {
-    e.preventDefault();
+  async function handleGoogleSignIn() {
     setAuthError('');
     setAuthBusy(true);
-    const isClaimMode = !authStatus.envConfigured && !authStatus.claimed;
-    const endpoint = isClaimMode ? '/api/admin/claim' : '/api/admin/login';
     try {
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: passwordInput }),
-      });
-      const data = (await res.json()) as { token?: string; error?: string };
-      if (!res.ok || !data.token) {
-        setAuthError(data.error || 'Authentication failed.');
-        return;
-      }
-      onSetToken(data.token);
-      setPasswordInput('');
-      setAuthStatus((s) => ({ ...s, claimed: true }));
-    } catch {
-      setAuthError('Network error authenticating.');
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Google sign-in failed.');
     } finally {
       setAuthBusy(false);
     }
   }
 
+  async function handleSignOut() {
+    await signOut(auth);
+  }
+
   async function updatePig(id: string, patch: Partial<PigListing>) {
-    if (!token) return;
-    const res = await fetch(`/api/admin/pigs/${id}`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(patch),
-    });
-    if (res.ok) {
-      await onRefreshData();
-      notify('Pig listing updated.');
+    try {
+      await updatePigDoc(id, patch);
+      notify('Pig listing updated in Firestore.');
+    } catch {
+      notify('Failed to update pig listing.');
     }
   }
 
   async function createPig(e: FormEvent) {
     e.preventDefault();
-    if (!token) return;
-    const res = await fetch('/api/admin/pigs', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
+    try {
+      await createPigDoc({
         ...newPig,
+        availability: 'Available',
         photoAttribution:
           newPig.photoSource === 'owner_upload'
-            ? 'Uploaded by OgunGreen Farms'
+            ? 'Farm owner photograph · OgunGreen Farms'
             : 'Reference photograph · Wikimedia Commons',
-      }),
-    });
-    if (res.ok) {
+      });
       setShowNewPig(false);
-      await onRefreshData();
-      notify('New pig listing added to catalog.');
+      notify('New pig listing saved to Firestore.');
+    } catch {
+      notify('Failed to save pig listing.');
     }
   }
 
   async function deletePig(id: string) {
-    if (!token) return;
-    const res = await fetch(`/api/admin/pigs/${id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (res.ok) {
-      await onRefreshData();
-      notify('Pig listing removed.');
+    try {
+      await deletePigDoc(id);
+      notify('Pig listing removed from Firestore.');
+    } catch {
+      notify('Failed to remove pig listing.');
     }
   }
 
   async function updateFeed(id: string, patch: Partial<FeedProduct>) {
-    if (!token) return;
-    const res = await fetch(`/api/admin/feeds/${id}`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(patch),
-    });
-    if (res.ok) {
-      await onRefreshData();
-      notify('Feed product updated.');
+    try {
+      await updateFeedDoc(id, patch);
+      notify('Feed product updated in Firestore.');
+    } catch {
+      notify('Failed to update feed product.');
     }
   }
 
   async function createFeed(e: FormEvent) {
     e.preventDefault();
-    if (!token) return;
-    const res = await fetch('/api/admin/feeds', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
+    try {
+      await createFeedDoc({
         ...newFeed,
         photoAttribution:
           newFeed.photoSource === 'owner_upload'
-            ? 'Uploaded by OgunGreen Farms'
+            ? 'Farm owner photograph · OgunGreen Farms'
             : 'Reference photograph · Wikimedia Commons',
-      }),
-    });
-    if (res.ok) {
+      });
       setShowNewFeed(false);
-      await onRefreshData();
-      notify('New feed product added.');
+      notify('New feed product saved to Firestore.');
+    } catch {
+      notify('Failed to save feed product.');
     }
   }
 
   async function deleteFeed(id: string) {
-    if (!token) return;
-    const res = await fetch(`/api/admin/feeds/${id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (res.ok) {
-      await onRefreshData();
-      notify('Feed product removed.');
+    try {
+      await deleteFeedDoc(id);
+      notify('Feed product removed from Firestore.');
+    } catch {
+      notify('Failed to remove feed product.');
     }
   }
 
   async function addGalleryPhoto(e: FormEvent) {
     e.preventDefault();
-    if (!token || !newGallery.imageUrl) return;
-    const res = await fetch('/api/admin/gallery', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
+    if (!newGallery.imageUrl) return;
+    try {
+      await createGalleryDoc({
         ...newGallery,
         photoSource: 'owner_upload',
-        photoAttribution: 'Uploaded by OgunGreen Farms',
-      }),
-    });
-    if (res.ok) {
+        photoAttribution: 'Farm owner photograph · OgunGreen Farms',
+      });
       setNewGallery({ title: '', section: 'Piggery Pens', caption: '', imageUrl: '' });
-      await onRefreshData();
-      notify('Added new photo to farm gallery.');
+      notify('Added new photo to Firestore gallery.');
+    } catch {
+      notify('Failed to publish gallery photo.');
     }
   }
 
   async function updateGalleryPhoto(id: string, patch: Partial<GalleryPhoto>) {
-    if (!token) return;
-    const res = await fetch(`/api/admin/gallery/${id}`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(patch),
-    });
-    if (res.ok) {
-      await onRefreshData();
+    try {
+      await updateGalleryDoc(id, patch);
       notify('Gallery photograph updated.');
+    } catch {
+      notify('Failed to update gallery photo.');
     }
   }
 
   async function deleteGalleryPhoto(id: string) {
-    if (!token) return;
-    const res = await fetch(`/api/admin/gallery/${id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (res.ok) {
-      await onRefreshData();
+    try {
+      await deleteGalleryDoc(id);
       notify('Gallery photo removed.');
+    } catch {
+      notify('Failed to remove gallery photo.');
     }
   }
 
   async function saveSiteConfig(nextConfig: SiteConfig) {
-    if (!token) return;
-    const res = await fetch('/api/admin/site-config', {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(nextConfig),
-    });
-    if (res.ok) {
-      await onRefreshData();
-      notify('Homepage banners & About Us settings saved.');
+    try {
+      await saveSiteConfigDoc(nextConfig);
+      notify('Homepage banners, bank details & About Us saved to Firestore.');
+    } catch {
+      notify('Failed to save site settings.');
     }
   }
 
   async function updateOrderStatus(id: string, status: FeedOrder['status']) {
-    if (!token) return;
-    const res = await fetch(`/api/admin/orders/${id}`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ status }),
-    });
-    if (res.ok) {
-      await loadActivity(token);
+    try {
+      await updateOrderStatusDoc(id, status);
       notify(`Order marked ${status}.`);
+    } catch {
+      notify('Failed to update order status.');
     }
   }
 
   async function updateInquiryStatus(id: string, status: LivestockInquiry['status']) {
-    if (!token) return;
-    const res = await fetch(`/api/admin/inquiries/${id}`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ status }),
-    });
-    if (res.ok) {
-      await loadActivity(token);
+    try {
+      await updateInquiryStatusDoc(id, status);
       notify(`Inquiry marked ${status}.`);
+    } catch {
+      notify('Failed to update inquiry status.');
     }
   }
 
-  if (authStatus.loading) {
+  if (!authReady) {
     return (
       <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-16 text-center text-sm text-[#5C5E56]">
-        Checking admin session...
+        Checking Firebase admin session...
       </div>
     );
   }
 
-  if (!token) {
-    const isClaimMode = !authStatus.envConfigured && !authStatus.claimed;
+  if (!user) {
     return (
       <div className="max-w-md mx-auto px-4 py-14">
         <div className="bg-white border border-[#E4E0D8] rounded-2xl p-7 space-y-5">
@@ -417,51 +336,52 @@ export function AdminDashboardView({
             <div>
               <p className="text-xs text-[#5C5E56]">OgunGreen Farms Management</p>
               <h1 className="font-display text-xl font-bold text-[#181A16]">
-                {isClaimMode ? 'Claim Farm Admin Access' : 'Farm Owner Sign In'}
+                Farm Owner Sign In
               </h1>
             </div>
           </div>
 
           <p className="text-sm text-[#5C5E56] leading-relaxed">
-            {isClaimMode
-              ? 'Set your farm owner password once to upload farm photographs, manage pig stock, update feed prices, and review orders.'
-              : 'Sign in with your farm admin password to upload optimized farm photos and update catalog records.'}
+            Sign in with your verified Google farm administrator account to manage live Firestore pigs, feeds, photos, bank details, orders, and inquiries.
           </p>
 
-          <form onSubmit={handleAuthSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs font-medium text-[#5C5E56] mb-1">
-                {isClaimMode ? 'Create Admin Password (min 6 characters)' : 'Admin Password'}
-              </label>
-              <input
-                type="password"
-                required
-                minLength={isClaimMode ? 6 : 1}
-                value={passwordInput}
-                onChange={(e) => setPasswordInput(e.target.value)}
-                placeholder="Enter password"
-                className="w-full px-3.5 py-2.5 text-sm bg-[#FAF9F6] border border-[#E4E0D8] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1B4D3E]"
-              />
-            </div>
+          {authError && (
+            <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+              {authError}
+            </p>
+          )}
 
-            {authError && (
-              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                {authError}
-              </p>
-            )}
+          <button
+            type="button"
+            disabled={authBusy}
+            onClick={handleGoogleSignIn}
+            className="w-full py-2.5 px-4 rounded-lg bg-[#1B4D3E] text-white text-sm font-semibold hover:bg-[#153D31] disabled:opacity-60 transition-colors cursor-pointer"
+          >
+            {authBusy ? 'Signing In...' : 'Sign In with Google'}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
-            <button
-              type="submit"
-              disabled={authBusy}
-              className="w-full py-2.5 px-4 rounded-lg bg-[#1B4D3E] text-white text-sm font-semibold hover:bg-[#153D31] disabled:opacity-60 transition-colors cursor-pointer"
-            >
-              {authBusy
-                ? 'Verifying...'
-                : isClaimMode
-                  ? 'Set Password & Enter Dashboard'
-                  : 'Sign In to Farm Admin'}
-            </button>
-          </form>
+  if (!isAdmin) {
+    return (
+      <div className="max-w-md mx-auto px-4 py-14">
+        <div className="bg-white border border-[#E4E0D8] rounded-2xl p-7 space-y-4">
+          <h1 className="font-display text-xl font-bold text-[#181A16]">
+            Access Restricted
+          </h1>
+          <p className="text-sm text-[#5C5E56] leading-relaxed">
+            Signed in as <span className="font-mono text-[#181A16]">{user.email}</span>, which does not have farm administrator access. Please sign in with{' '}
+            <span className="font-mono text-[#181A16]">{BOOTSTRAPPED_ADMIN_EMAIL}</span>.
+          </p>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="w-full py-2.5 px-4 rounded-lg border border-[#E4E0D8] bg-[#FAF9F6] text-sm font-semibold text-[#181A16] hover:bg-[#ECE9E1] cursor-pointer"
+          >
+            Sign Out &amp; Switch Account
+          </button>
         </div>
       </div>
     );
@@ -511,10 +431,13 @@ export function AdminDashboardView({
             })}
           </nav>
 
-          <div className="pt-3 border-t border-[#E4E0D8]">
+          <div className="pt-3 border-t border-[#E4E0D8] space-y-2">
+            <p className="px-3 text-[11px] font-mono text-[#5C5E56] truncate">
+              {user.email}
+            </p>
             <button
               type="button"
-              onClick={() => onSetToken(null)}
+              onClick={handleSignOut}
               className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-[#5C5E56] hover:text-[#181A16] hover:bg-[#F3F1EC] cursor-pointer"
             >
               <LogOut className="w-4 h-4" aria-hidden="true" />
@@ -540,7 +463,9 @@ export function AdminDashboardView({
                         : 'Customer Orders & Inquiries'}
               </p>
               <p className="text-xs text-[#5C5E56] mt-0.5">
-                All uploaded images are automatically resized and compressed to WebP/JPEG for fast loading.
+                {seeding
+                  ? 'Syncing initial farm catalog to Cloud Firestore...'
+                  : 'Connected to Cloud Firestore · Uploaded images are automatically optimized to WebP/JPEG.'}
               </p>
             </div>
             {bannerMessage && (
@@ -646,7 +571,6 @@ export function AdminDashboardView({
                   />
                   <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
                     <AdminImageUploader
-                      token={token}
                       prefix="pig"
                       buttonLabel="Upload Pig Photo"
                       onUploaded={(url) =>
@@ -741,7 +665,6 @@ export function AdminDashboardView({
                       </div>
 
                       <AdminImageUploader
-                        token={token}
                         prefix={`pig-${pig.tagCode}`}
                         buttonLabel="Replace Pig Photo"
                         onUploaded={(url) =>
@@ -849,7 +772,6 @@ export function AdminDashboardView({
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
                     <AdminImageUploader
-                      token={token}
                       prefix="feed"
                       buttonLabel="Upload Feed Photo"
                       onUploaded={(url) =>
@@ -931,7 +853,6 @@ export function AdminDashboardView({
                       </div>
 
                       <AdminImageUploader
-                        token={token}
                         prefix={`feed-${feed.sku}`}
                         buttonLabel="Replace Feed Photo"
                         onUploaded={(url) =>
@@ -993,7 +914,6 @@ export function AdminDashboardView({
                 />
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <AdminImageUploader
-                    token={token}
                     prefix="gallery"
                     buttonLabel={
                       newGallery.imageUrl ? 'Photo Ready · Change File' : 'Select & Optimize Photo'
@@ -1042,7 +962,6 @@ export function AdminDashboardView({
                         </button>
                       </div>
                       <AdminImageUploader
-                        token={token}
                         prefix="gallery-replace"
                         buttonLabel="Replace Gallery Photo"
                         onUploaded={(url) =>
@@ -1099,7 +1018,6 @@ export function AdminDashboardView({
                       className="w-full px-3 py-2 text-sm border border-[#E4E0D8] rounded-lg"
                     />
                     <AdminImageUploader
-                      token={token}
                       prefix="hero-banner"
                       maxDimension={1600}
                       buttonLabel="Replace Hero Banner Photo"
@@ -1163,7 +1081,6 @@ export function AdminDashboardView({
                       className="w-full px-3 py-2 text-sm border border-[#E4E0D8] rounded-lg"
                     />
                     <AdminImageUploader
-                      token={token}
                       prefix="secondary-banner"
                       maxDimension={1600}
                       buttonLabel="Replace Secondary Banner Photo"
@@ -1202,7 +1119,6 @@ export function AdminDashboardView({
                       />
                     </div>
                     <AdminImageUploader
-                      token={token}
                       prefix="about-pens"
                       buttonLabel="Replace About Piggery Photo"
                       onUploaded={(url) => {
@@ -1232,7 +1148,6 @@ export function AdminDashboardView({
                       />
                     </div>
                     <AdminImageUploader
-                      token={token}
                       prefix="about-feed"
                       buttonLabel="Replace About Feed Photo"
                       onUploaded={(url) => {

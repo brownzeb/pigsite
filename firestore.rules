@@ -1,0 +1,508 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && (
+          request.auth.token.email == 'thomaspascal079@gmail.com'
+          || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    function isValidPhotoSource(val) {
+      return val is string && (val == 'owner_upload' || val == 'wikimedia_reference');
+    }
+
+    function isValidBannerMedia(b) {
+      return b is map
+        && b.keys().hasAll(['title', 'subtitle', 'imageUrl', 'photoSource', 'photoAttribution'])
+        && b.keys().hasOnly(['title', 'subtitle', 'imageUrl', 'photoSource', 'photoAttribution'])
+        && b.title is string && b.title.size() >= 2 && b.title.size() <= 180
+        && b.subtitle is string && b.subtitle.size() >= 2 && b.subtitle.size() <= 500
+        && b.imageUrl is string && b.imageUrl.size() >= 5 && b.imageUrl.size() <= 500
+        && isValidPhotoSource(b.photoSource)
+        && b.photoAttribution is string && b.photoAttribution.size() <= 240;
+    }
+
+    function isValidBankDetails(bk) {
+      return bk is map
+        && bk.keys().hasAll(['bankName', 'accountName', 'accountNumber'])
+        && bk.keys().hasOnly(['bankName', 'accountName', 'accountNumber'])
+        && bk.bankName is string && bk.bankName.size() <= 120
+        && bk.accountName is string && bk.accountName.size() <= 120
+        && bk.accountNumber is string && bk.accountNumber.size() <= 80;
+    }
+
+    function isValidAboutSection(ab) {
+      return ab is map
+        && ab.keys().hasAll([
+          'headline',
+          'storyParagraphOne',
+          'storyParagraphTwo',
+          'primaryImageUrl',
+          'primaryPhotoSource',
+          'primaryPhotoAttribution',
+          'feedImageUrl',
+          'feedPhotoSource',
+          'feedPhotoAttribution'
+        ])
+        && ab.keys().hasOnly([
+          'headline',
+          'storyParagraphOne',
+          'storyParagraphTwo',
+          'primaryImageUrl',
+          'primaryPhotoSource',
+          'primaryPhotoAttribution',
+          'feedImageUrl',
+          'feedPhotoSource',
+          'feedPhotoAttribution'
+        ])
+        && ab.headline is string && ab.headline.size() >= 2 && ab.headline.size() <= 220
+        && ab.storyParagraphOne is string && ab.storyParagraphOne.size() <= 900
+        && ab.storyParagraphTwo is string && ab.storyParagraphTwo.size() <= 900
+        && ab.primaryImageUrl is string && ab.primaryImageUrl.size() >= 5 && ab.primaryImageUrl.size() <= 500
+        && isValidPhotoSource(ab.primaryPhotoSource)
+        && ab.primaryPhotoAttribution is string && ab.primaryPhotoAttribution.size() <= 240
+        && ab.feedImageUrl is string && ab.feedImageUrl.size() >= 5 && ab.feedImageUrl.size() <= 500
+        && isValidPhotoSource(ab.feedPhotoSource)
+        && ab.feedPhotoAttribution is string && ab.feedPhotoAttribution.size() <= 240;
+    }
+
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll([
+          'farmName',
+          'locationLabel',
+          'phoneNumber',
+          'whatsappNumber',
+          'email',
+          'biosecurityNote',
+          'bankDetails',
+          'heroBanner',
+          'secondaryBanner',
+          'aboutSection',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'farmName',
+          'locationLabel',
+          'phoneNumber',
+          'whatsappNumber',
+          'email',
+          'biosecurityNote',
+          'bankDetails',
+          'heroBanner',
+          'secondaryBanner',
+          'aboutSection',
+          'updatedAt'
+        ])
+        && data.farmName is string && data.farmName.size() >= 2 && data.farmName.size() <= 100
+        && data.locationLabel is string && data.locationLabel.size() >= 2 && data.locationLabel.size() <= 180
+        && data.phoneNumber is string && data.phoneNumber.size() >= 7 && data.phoneNumber.size() <= 32
+        && data.whatsappNumber is string && data.whatsappNumber.size() >= 7 && data.whatsappNumber.size() <= 32
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.biosecurityNote is string && data.biosecurityNote.size() >= 10 && data.biosecurityNote.size() <= 600
+        && isValidBankDetails(data.bankDetails)
+        && isValidBannerMedia(data.heroBanner)
+        && isValidBannerMedia(data.secondaryBanner)
+        && isValidAboutSection(data.aboutSection)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPigListing(data) {
+      return data.keys().hasAll([
+          'id',
+          'tagCode',
+          'name',
+          'breed',
+          'category',
+          'ageLabel',
+          'weightKg',
+          'sex',
+          'quantityAvailable',
+          'priceNaira',
+          'availability',
+          'healthNote',
+          'penLocation',
+          'description',
+          'imageUrl',
+          'photoSource',
+          'photoAttribution',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'tagCode',
+          'name',
+          'breed',
+          'category',
+          'ageLabel',
+          'weightKg',
+          'sex',
+          'quantityAvailable',
+          'priceNaira',
+          'availability',
+          'healthNote',
+          'penLocation',
+          'description',
+          'imageUrl',
+          'photoSource',
+          'photoAttribution',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.tagCode is string && data.tagCode.size() >= 2 && data.tagCode.size() <= 40 && data.tagCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 140
+        && data.breed in ['Large White', 'Landrace', 'Duroc', 'Crossbred']
+        && data.category in ['piglets', 'growers', 'breeding_stock', 'ready_for_sale']
+        && data.ageLabel is string && data.ageLabel.size() >= 1 && data.ageLabel.size() <= 40
+        && data.weightKg is number && data.weightKg > 0 && data.weightKg <= 600
+        && data.sex in ['Boar (Male)', 'Gilt / Sow (Female)', 'Mixed Batch']
+        && data.quantityAvailable is number && data.quantityAvailable >= 0 && data.quantityAvailable <= 1000
+        && data.priceNaira is number && data.priceNaira >= 1000 && data.priceNaira <= 10000000
+        && data.availability in ['Available', 'Reserved', 'Sold']
+        && data.healthNote is string && data.healthNote.size() <= 400
+        && data.penLocation is string && data.penLocation.size() >= 2 && data.penLocation.size() <= 80
+        && data.description is string && data.description.size() <= 1000
+        && data.imageUrl is string && data.imageUrl.size() >= 5 && data.imageUrl.size() <= 500
+        && isValidPhotoSource(data.photoSource)
+        && data.photoAttribution is string && data.photoAttribution.size() <= 240
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFeedProduct(data) {
+      return data.keys().hasAll([
+          'id',
+          'sku',
+          'name',
+          'category',
+          'bagWeightKg',
+          'crudeProteinPct',
+          'priceNaira',
+          'bagsInStock',
+          'form',
+          'ingredientsSummary',
+          'feedingGuide',
+          'imageUrl',
+          'photoSource',
+          'photoAttribution',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'sku',
+          'name',
+          'category',
+          'bagWeightKg',
+          'crudeProteinPct',
+          'priceNaira',
+          'bagsInStock',
+          'form',
+          'ingredientsSummary',
+          'feedingGuide',
+          'imageUrl',
+          'photoSource',
+          'photoAttribution',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.sku is string && data.sku.size() >= 2 && data.sku.size() <= 40 && data.sku.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 140
+        && data.category in ['starter', 'grower', 'finisher', 'breeder', 'concentrate']
+        && data.bagWeightKg is number && data.bagWeightKg > 0 && data.bagWeightKg <= 200
+        && data.crudeProteinPct is number && data.crudeProteinPct >= 1 && data.crudeProteinPct <= 80
+        && data.priceNaira is number && data.priceNaira >= 500 && data.priceNaira <= 1000000
+        && data.bagsInStock is number && data.bagsInStock >= 0 && data.bagsInStock <= 50000
+        && data.form in ['2mm Micro-Pellets', '4mm Pellets', 'Coarse Mash', 'Dry Concentrate']
+        && data.ingredientsSummary is string && data.ingredientsSummary.size() <= 600
+        && data.feedingGuide is string && data.feedingGuide.size() <= 500
+        && data.imageUrl is string && data.imageUrl.size() >= 5 && data.imageUrl.size() <= 500
+        && isValidPhotoSource(data.photoSource)
+        && data.photoAttribution is string && data.photoAttribution.size() <= 240
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGalleryPhoto(data) {
+      return data.keys().hasAll([
+          'id',
+          'title',
+          'section',
+          'caption',
+          'imageUrl',
+          'photoSource',
+          'photoAttribution',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'title',
+          'section',
+          'caption',
+          'imageUrl',
+          'photoSource',
+          'photoAttribution',
+          'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && data.section in ['Piggery Pens', 'Piglets & Stock', 'Feed Mill & Storage', 'Farmers & Care']
+        && data.caption is string && data.caption.size() <= 400
+        && data.imageUrl is string && data.imageUrl.size() >= 5 && data.imageUrl.size() <= 500
+        && isValidPhotoSource(data.photoSource)
+        && data.photoAttribution is string && data.photoAttribution.size() <= 240
+        && data.createdAt is timestamp;
+    }
+
+    function isValidOrderItem(item) {
+      return item is map
+        && item.keys().hasAll(['feedId', 'name', 'bagWeightKg', 'quantity', 'unitPriceNaira'])
+        && item.keys().hasOnly(['feedId', 'name', 'bagWeightKg', 'quantity', 'unitPriceNaira'])
+        && isValidId(item.feedId)
+        && item.name is string && item.name.size() >= 2 && item.name.size() <= 160
+        && item.bagWeightKg is number && item.bagWeightKg > 0 && item.bagWeightKg <= 200
+        && item.quantity is number && item.quantity >= 1 && item.quantity <= 1000
+        && item.unitPriceNaira is number && item.unitPriceNaira >= 500 && item.unitPriceNaira <= 1000000;
+    }
+
+    function isValidFeedOrder(data) {
+      return data.keys().hasAll([
+          'id',
+          'orderNumber',
+          'customerName',
+          'customerPhone',
+          'deliveryZone',
+          'deliveryAddress',
+          'paymentMethod',
+          'transferReference',
+          'receiptImageUrl',
+          'items',
+          'deliveryFeeNaira',
+          'totalNaira',
+          'status',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'orderNumber',
+          'customerName',
+          'customerPhone',
+          'deliveryZone',
+          'deliveryAddress',
+          'paymentMethod',
+          'transferReference',
+          'receiptImageUrl',
+          'items',
+          'deliveryFeeNaira',
+          'totalNaira',
+          'status',
+          'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.orderNumber is string && data.orderNumber.size() >= 4 && data.orderNumber.size() <= 40 && data.orderNumber.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120
+        && data.customerPhone is string && data.customerPhone.size() >= 6 && data.customerPhone.size() <= 32
+        && data.deliveryZone is string && data.deliveryZone.size() >= 2 && data.deliveryZone.size() <= 100
+        && data.deliveryAddress is string && data.deliveryAddress.size() >= 2 && data.deliveryAddress.size() <= 240
+        && data.paymentMethod in ['Pay on Delivery', 'Bank Transfer', 'Farm Pickup']
+        && data.transferReference is string && data.transferReference.size() <= 120
+        && data.receiptImageUrl is string && data.receiptImageUrl.size() <= 500
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 20
+        && isValidOrderItem(data.items[0])
+        && data.deliveryFeeNaira is number && data.deliveryFeeNaira >= 0 && data.deliveryFeeNaira <= 500000
+        && data.totalNaira is number && data.totalNaira >= 500 && data.totalNaira <= 100000000
+        && data.status in ['Pending', 'Confirmed', 'Dispatched', 'Completed']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLivestockInquiry(data) {
+      return data.keys().hasAll([
+          'id',
+          'referenceCode',
+          'pigId',
+          'pigName',
+          'pigTagCode',
+          'buyerName',
+          'buyerPhone',
+          'buyerLocation',
+          'preferredVisitDate',
+          'requestedQuantity',
+          'notes',
+          'status',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'referenceCode',
+          'pigId',
+          'pigName',
+          'pigTagCode',
+          'buyerName',
+          'buyerPhone',
+          'buyerLocation',
+          'preferredVisitDate',
+          'requestedQuantity',
+          'notes',
+          'status',
+          'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.referenceCode is string && data.referenceCode.size() >= 4 && data.referenceCode.size() <= 40 && data.referenceCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidId(data.pigId)
+        && data.pigName is string && data.pigName.size() >= 2 && data.pigName.size() <= 140
+        && data.pigTagCode is string && data.pigTagCode.size() >= 2 && data.pigTagCode.size() <= 40 && data.pigTagCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.buyerName is string && data.buyerName.size() >= 2 && data.buyerName.size() <= 120
+        && data.buyerPhone is string && data.buyerPhone.size() >= 6 && data.buyerPhone.size() <= 32
+        && data.buyerLocation is string && data.buyerLocation.size() <= 140
+        && data.preferredVisitDate is string && data.preferredVisitDate.size() <= 30
+        && data.requestedQuantity is number && data.requestedQuantity >= 1 && data.requestedQuantity <= 500
+        && data.notes is string && data.notes.size() <= 500
+        && data.status in ['New', 'Scheduled', 'Reserved', 'Closed']
+        && data.createdAt is timestamp;
+    }
+
+    // Admins registry: read-only self check; writes disabled from client SDK
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list, create, update, delete: if false;
+    }
+
+    // Public storefront configuration (single document /site_config/main)
+    match /site_config/{docId} {
+      allow get: if docId == 'main';
+      allow list: if false;
+      allow create: if isAdmin() && docId == 'main' && isValidSiteConfig(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && docId == 'main'
+        && isValidSiteConfig(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'farmName',
+          'locationLabel',
+          'phoneNumber',
+          'whatsappNumber',
+          'email',
+          'biosecurityNote',
+          'bankDetails',
+          'heroBanner',
+          'secondaryBanner',
+          'aboutSection',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Public livestock catalog (non-PII public inventory); admin-only writes
+    match /pigs/{pigId} {
+      allow get: if isValidId(pigId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(pigId) && incoming().id == pigId && isValidPigListing(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(pigId)
+        && isValidPigListing(incoming())
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'tagCode', 'name', 'breed', 'category', 'ageLabel', 'weightKg', 'sex',
+          'quantityAvailable', 'priceNaira', 'availability', 'healthNote',
+          'penLocation', 'description', 'imageUrl', 'photoSource', 'photoAttribution', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(pigId);
+    }
+
+    // Public feeds catalog (non-PII public inventory); admin-only writes
+    match /feeds/{feedId} {
+      allow get: if isValidId(feedId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(feedId) && incoming().id == feedId && isValidFeedProduct(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(feedId)
+        && isValidFeedProduct(incoming())
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'sku', 'name', 'category', 'bagWeightKg', 'crudeProteinPct', 'priceNaira',
+          'bagsInStock', 'form', 'ingredientsSummary', 'feedingGuide',
+          'imageUrl', 'photoSource', 'photoAttribution', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(feedId);
+    }
+
+    // Public farm gallery (non-PII storefront media); admin-only writes
+    match /gallery/{photoId} {
+      allow get: if isValidId(photoId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(photoId) && incoming().id == photoId && isValidGalleryPhoto(incoming()) && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(photoId)
+        && isValidGalleryPhoto(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'section', 'caption', 'imageUrl', 'photoSource', 'photoAttribution'
+        ]);
+      allow delete: if isAdmin() && isValidId(photoId);
+    }
+
+    // Customer feed orders (PII protected: admin-only read/list, public validated create, admin status update)
+    match /orders/{orderId} {
+      allow get: if isAdmin() && isValidId(orderId);
+      allow list: if isAdmin();
+      allow create: if isValidId(orderId)
+        && incoming().id == orderId
+        && isValidFeedOrder(incoming())
+        && incoming().status == 'Pending'
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(orderId)
+        && isValidFeedOrder(incoming())
+        && incoming().id == existing().id
+        && incoming().orderNumber == existing().orderNumber
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if false;
+    }
+
+    // Livestock inquiries (PII protected: admin-only read/list, public validated create verifying pig exists, admin status update)
+    match /inquiries/{inquiryId} {
+      allow get: if isAdmin() && isValidId(inquiryId);
+      allow list: if isAdmin();
+      allow create: if isValidId(inquiryId)
+        && incoming().id == inquiryId
+        && isValidLivestockInquiry(incoming())
+        && incoming().status == 'New'
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/pigs/$(incoming().pigId));
+      allow update: if isAdmin()
+        && isValidId(inquiryId)
+        && isValidLivestockInquiry(incoming())
+        && incoming().id == existing().id
+        && incoming().referenceCode == existing().referenceCode
+        && incoming().pigId == existing().pigId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if false;
+    }
+  }
+}

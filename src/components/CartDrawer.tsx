@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { submitFeedOrder } from '../services/farmFirestore';
 import type { CartItem, FeedOrder, FeedProduct, SiteConfig } from '../types/farm';
 import { formatNaira, optimizeImageFile } from '../utils/format';
 import { FarmImage } from './FarmImage';
@@ -169,40 +170,34 @@ export function CartDrawer({
 
     setSubmitting(true);
     try {
-      const res = await fetch('/api/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          customerName,
-          customerPhone,
-          deliveryZone: effectiveZone,
-          deliveryAddress:
-            paymentMethod === 'Farm Pickup'
-              ? siteConfig.locationLabel
-              : deliveryAddress,
-          paymentMethod,
-          transferReference: paymentMethod === 'Bank Transfer' ? transferReference : '',
-          receiptImageUrl: paymentMethod === 'Bank Transfer' ? receiptImageUrl : '',
-          items: lineItems.map((li) => ({
-            feedId: li.feed.id,
-            quantity: li.quantity,
-          })),
-        }),
+      const savedOrder = await submitFeedOrder({
+        customerName,
+        customerPhone,
+        deliveryZone: effectiveZone,
+        deliveryAddress:
+          paymentMethod === 'Farm Pickup'
+            ? siteConfig.locationLabel
+            : deliveryAddress,
+        paymentMethod,
+        transferReference: paymentMethod === 'Bank Transfer' ? transferReference : '',
+        receiptImageUrl: paymentMethod === 'Bank Transfer' ? receiptImageUrl : '',
+        items: lineItems.map((li) => ({
+          feedId: li.feed.id,
+          name: li.feed.name,
+          bagWeightKg: li.feed.bagWeightKg,
+          quantity: li.quantity,
+          unitPriceNaira: li.feed.priceNaira,
+        })),
       });
-      const data = (await res.json()) as { order?: FeedOrder; error?: string };
-      if (!res.ok || !data.order) {
-        setError(data.error || 'Could not submit feed order.');
-        return;
-      }
-      setConfirmedOrder(data.order);
-      onOrderSuccess(data.order);
+      setConfirmedOrder(savedOrder);
+      onOrderSuccess(savedOrder);
       setCustomerName('');
       setCustomerPhone('');
       setDeliveryAddress('');
       setTransferReference('');
       setReceiptImageUrl('');
     } catch {
-      setError('Network error submitting order. Please try again.');
+      setError('Could not save order to database. Please try again.');
     } finally {
       setSubmitting(false);
     }

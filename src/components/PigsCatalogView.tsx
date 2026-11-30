@@ -1,5 +1,6 @@
 import { CalendarCheck2, CheckCircle2, MessageCircle, Search, X } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
+import { submitLivestockInquiry } from '../services/farmFirestore';
 import type {
   LivestockInquiry,
   PigBreed,
@@ -74,26 +75,17 @@ export function PigsCatalogView({
     setFormError('');
     setSubmitting(true);
     try {
-      const res = await fetch('/api/inquiries', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          pigId: selectedPig.id,
-          buyerName,
-          buyerPhone,
-          buyerLocation,
-          preferredVisitDate,
-          requestedQuantity,
-          notes,
-        }),
+      const savedInquiry = await submitLivestockInquiry({
+        pig: selectedPig,
+        buyerName,
+        buyerPhone,
+        buyerLocation,
+        preferredVisitDate,
+        requestedQuantity,
+        notes,
       });
-      const data = (await res.json()) as { inquiry?: LivestockInquiry; error?: string };
-      if (!res.ok || !data.inquiry) {
-        setFormError(data.error || 'Unable to submit booking inquiry.');
-        return;
-      }
-      setSubmittedInquiry(data.inquiry);
-      onInquiryCreated(data.inquiry);
+      setSubmittedInquiry(savedInquiry);
+      onInquiryCreated(savedInquiry);
       setBuyerName('');
       setBuyerPhone('');
       setBuyerLocation('');
@@ -101,7 +93,7 @@ export function PigsCatalogView({
       setRequestedQuantity(1);
       setNotes('');
     } catch {
-      setFormError('Network error submitting inquiry.');
+      setFormError('Could not record inquiry right now. Please message us directly on WhatsApp or try again.');
     } finally {
       setSubmitting(false);
     }

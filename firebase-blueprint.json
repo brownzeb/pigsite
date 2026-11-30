@@ -1,0 +1,256 @@
+{
+  "entities": {
+    "SiteConfig": {
+      "title": "SiteConfig",
+      "description": "Public storefront configuration, farm contact details, bank transfer details, homepage banners, and about story.",
+      "type": "object",
+      "properties": {
+        "farmName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "locationLabel": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "phoneNumber": { "type": "string", "minLength": 7, "maxLength": 32 },
+        "whatsappNumber": { "type": "string", "minLength": 7, "maxLength": 32 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "biosecurityNote": { "type": "string", "minLength": 10, "maxLength": 600 },
+        "bankDetails": { "type": "object" },
+        "heroBanner": { "type": "object" },
+        "secondaryBanner": { "type": "object" },
+        "aboutSection": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "farmName",
+        "locationLabel",
+        "phoneNumber",
+        "whatsappNumber",
+        "email",
+        "biosecurityNote",
+        "bankDetails",
+        "heroBanner",
+        "secondaryBanner",
+        "aboutSection",
+        "updatedAt"
+      ]
+    },
+    "PigListing": {
+      "title": "PigListing",
+      "description": "Individual pig or pen batch listing available for farm inspection or sale.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tagCode": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "breed": { "type": "string", "enum": ["Large White", "Landrace", "Duroc", "Crossbred"] },
+        "category": { "type": "string", "enum": ["piglets", "growers", "breeding_stock", "ready_for_sale"] },
+        "ageLabel": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "weightKg": { "type": "number" },
+        "sex": { "type": "string", "enum": ["Boar (Male)", "Gilt / Sow (Female)", "Mixed Batch"] },
+        "quantityAvailable": { "type": "number" },
+        "priceNaira": { "type": "number" },
+        "availability": { "type": "string", "enum": ["Available", "Reserved", "Sold"] },
+        "healthNote": { "type": "string", "maxLength": 400 },
+        "penLocation": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "imageUrl": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "photoSource": { "type": "string", "enum": ["owner_upload", "wikimedia_reference"] },
+        "photoAttribution": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "tagCode",
+        "name",
+        "breed",
+        "category",
+        "ageLabel",
+        "weightKg",
+        "sex",
+        "quantityAvailable",
+        "priceNaira",
+        "availability",
+        "healthNote",
+        "penLocation",
+        "description",
+        "imageUrl",
+        "photoSource",
+        "photoAttribution",
+        "updatedAt"
+      ]
+    },
+    "FeedProduct": {
+      "title": "FeedProduct",
+      "description": "Formulated 25kg or 50kg pig feed product in the OgunGreen feed mill depot.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sku": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["starter", "grower", "finisher", "breeder", "concentrate"] },
+        "bagWeightKg": { "type": "number" },
+        "crudeProteinPct": { "type": "number" },
+        "priceNaira": { "type": "number" },
+        "bagsInStock": { "type": "number" },
+        "form": { "type": "string", "enum": ["2mm Micro-Pellets", "4mm Pellets", "Coarse Mash", "Dry Concentrate"] },
+        "ingredientsSummary": { "type": "string", "maxLength": 600 },
+        "feedingGuide": { "type": "string", "maxLength": 500 },
+        "imageUrl": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "photoSource": { "type": "string", "enum": ["owner_upload", "wikimedia_reference"] },
+        "photoAttribution": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "sku",
+        "name",
+        "category",
+        "bagWeightKg",
+        "crudeProteinPct",
+        "priceNaira",
+        "bagsInStock",
+        "form",
+        "ingredientsSummary",
+        "feedingGuide",
+        "imageUrl",
+        "photoSource",
+        "photoAttribution",
+        "updatedAt"
+      ]
+    },
+    "GalleryPhoto": {
+      "title": "GalleryPhoto",
+      "description": "Authentic Nigerian farm gallery photograph.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "section": { "type": "string", "enum": ["Piggery Pens", "Piglets & Stock", "Feed Mill & Storage", "Farmers & Care"] },
+        "caption": { "type": "string", "maxLength": 400 },
+        "imageUrl": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "photoSource": { "type": "string", "enum": ["owner_upload", "wikimedia_reference"] },
+        "photoAttribution": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "title",
+        "section",
+        "caption",
+        "imageUrl",
+        "photoSource",
+        "photoAttribution",
+        "createdAt"
+      ]
+    },
+    "FeedOrder": {
+      "title": "FeedOrder",
+      "description": "Customer feed order containing buyer contact PII, payment method, receipt link, and line items.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNumber": { "type": "string", "minLength": 4, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "customerPhone": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "deliveryZone": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "deliveryAddress": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "paymentMethod": { "type": "string", "enum": ["Pay on Delivery", "Bank Transfer", "Farm Pickup"] },
+        "transferReference": { "type": "string", "maxLength": 120 },
+        "receiptImageUrl": { "type": "string", "maxLength": 500 },
+        "items": { "type": "array" },
+        "deliveryFeeNaira": { "type": "number" },
+        "totalNaira": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending", "Confirmed", "Dispatched", "Completed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "orderNumber",
+        "customerName",
+        "customerPhone",
+        "deliveryZone",
+        "deliveryAddress",
+        "paymentMethod",
+        "transferReference",
+        "receiptImageUrl",
+        "items",
+        "deliveryFeeNaira",
+        "totalNaira",
+        "status",
+        "createdAt"
+      ]
+    },
+    "LivestockInquiry": {
+      "title": "LivestockInquiry",
+      "description": "Buyer pig inspection or bulk reservation inquiry containing buyer PII.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referenceCode": { "type": "string", "minLength": 4, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "pigId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "pigName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "pigTagCode": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "buyerPhone": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "buyerLocation": { "type": "string", "maxLength": 140 },
+        "preferredVisitDate": { "type": "string", "maxLength": 30 },
+        "requestedQuantity": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["New", "Scheduled", "Reserved", "Closed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "referenceCode",
+        "pigId",
+        "pigName",
+        "pigTagCode",
+        "buyerName",
+        "buyerPhone",
+        "buyerLocation",
+        "preferredVisitDate",
+        "requestedQuantity",
+        "notes",
+        "status",
+        "createdAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized farm administrator document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "addedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "addedAt"]
+    }
+  },
+  "firestore": {
+    "/site_config/{docId}": {
+      "schema": { "$ref": "#/entities/SiteConfig" },
+      "description": "Single public storefront document at /site_config/main."
+    },
+    "/pigs/{pigId}": {
+      "schema": { "$ref": "#/entities/PigListing" },
+      "description": "Live catalog of available pigs and weaned piglets."
+    },
+    "/feeds/{feedId}": {
+      "schema": { "$ref": "#/entities/FeedProduct" },
+      "description": "Live catalog of 25kg and 50kg formulated pig feeds."
+    },
+    "/gallery/{photoId}": {
+      "schema": { "$ref": "#/entities/GalleryPhoto" },
+      "description": "Farm photo gallery records."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/FeedOrder" },
+      "description": "Customer feed orders (PII protected; admin-only reads)."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/LivestockInquiry" },
+      "description": "Livestock inspection inquiries (PII protected; admin-only reads)."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized farm administrator registry."
+    }
+  }
+}
