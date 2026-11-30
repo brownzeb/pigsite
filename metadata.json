@@ -1,0 +1,6 @@
+{
+  "name": "OgunGreen Farms — Nigerian Piggery & Feed Mill",
+  "description": "Authentic Nigerian commercial piggery and livestock feed mill in Ogun State. Browse healthy Large White, Landrace, Duroc, and crossbred pigs, order formulated pig feeds, and manage farm photography.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
